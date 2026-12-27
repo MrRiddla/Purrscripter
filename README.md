@@ -2,9 +2,9 @@
 
 A Vibe-Coded Whisper Based Video Transcribing App, made for batch runs.
 
-A drag and drop transcription app for Windows. Recordings are transcribed on your own computer with Whisper; nothing is uploaded.
+Purrscripter turns a pile of recordings into timestamped transcripts without babysitting. Drop in videos or audio, or a text file listing them, and let it run. It works on your own computer with Whisper, so your recordings are never uploaded. When the run is done it asks for the things only a person knows, such as who each speaker is and what was said in the unclear spots, and fixes the saved files in place.
 
-![Purrscripter mascot](assets/mascot.png)
+![A run in progress, with a bar for each file and one for the whole run](docs/screenshots/running.png)
 
 ## What it does
 
@@ -12,14 +12,31 @@ A drag and drop transcription app for Windows. Recordings are transcribed on you
 - Speaker labels, with names filled in after the run
 - Marks words Whisper was unsure of so you can check them against the audio
 - Timestamped screen captures from video
-- Runs a text file of full video paths, with a checklist before it starts
-- Resume view for the last five jobs
+- Runs a list of files, with a checklist before it starts
+- Resume view for the last five jobs, showing what was missed
+- Renames speakers in a saved transcript dropped onto the window
+
+## Screenshots
+
+### Choose what runs
+
+Drop a list and pick the files. Ones that already have a transcript start switched off.
+
+![Checklist of files with sizes, lengths and Remove buttons](docs/screenshots/checklist.png)
+
+### Finish up
+
+Name the speakers and check the unclear lines after the run, or skip and keep the placeholders.
+
+<img src="docs/screenshots/finish.png" alt="Finish up window with speaker labels and unclear lines" width="640">
+
+Screenshots use made-up sample files.
 
 ## Setup
 
 You need Windows 10 or 11, Python 3, and [ffmpeg](https://ffmpeg.org/) on your PATH. It was built with Python 3.14.
 
-In PowerShell, from the app folder:
+Download this repository (Code, then Download ZIP) and unzip it. In PowerShell, from that folder:
 
 ```powershell
 pip install -r requirements.txt
