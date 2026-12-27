@@ -253,7 +253,8 @@ $main = @'
       <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
         <TextBlock Text="Sort" VerticalAlignment="Center" Foreground="{StaticResource Muted}" Margin="0,0,10,0"/>
         <ComboBox x:Name="SortBy" Width="170" Margin="0,0,14,0"/>
-        <CheckBox x:Name="ByFolder" Content="Group by folder" Height="34"/>
+        <CheckBox x:Name="ByFolder" Content="Group by folder" Height="34" Margin="0,0,20,0"/>
+        <CheckBox x:Name="HideDoneBox" Content="Filter Done" Height="34" ToolTip="Hide finished files. Nothing is removed."/>
       </StackPanel>
     </WrapPanel>
   </Border>
@@ -431,7 +432,8 @@ $main = @'
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="12,0,0,0">
           <TextBlock Text="Sort" VerticalAlignment="Center" Foreground="{StaticResource Muted}" Margin="0,0,10,0"/>
           <ComboBox x:Name="JobSortBy" Width="170" Margin="0,0,14,0"/>
-          <CheckBox x:Name="JobByFolder" Content="Group by folder" Height="34"/>
+          <CheckBox x:Name="JobByFolder" Content="Group by folder" Height="34" Margin="0,0,14,0"/>
+          <CheckBox x:Name="JobHideDone" Content="Filter Done" Height="34" ToolTip="Hide finished files. Nothing is removed."/>
         </StackPanel>
         <TextBlock x:Name="JobTitle" TextWrapping="Wrap" VerticalAlignment="Center" Foreground="{StaticResource Cream}" Margin="2,0,0,0"/>
       </DockPanel>
@@ -446,6 +448,7 @@ $main = @'
         <ComboBox x:Name="JobChoice" Width="180" Margin="0,0,10,0"/>
         <Button x:Name="JobShots" Content="Take screenshots"/>
       </StackPanel>
+      <TextBlock x:Name="JobTotals" DockPanel.Dock="Bottom" TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource Muted}" Margin="4,8,0,0"/>
       <Border Style="{StaticResource Card}" Padding="10,8,6,8">
         <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel x:Name="JobFiles"/></ScrollViewer>
       </Border>
@@ -467,7 +470,7 @@ $main = @'
 '@
 
 $window = New-Window 'Title="Purrscripter" Width="1140" Height="700" MinWidth="780" MinHeight="520" AllowDrop="True" WindowStartupLocation="CenterScreen"' $main
-foreach ($name in 'RunList', 'TabStrip', 'TabNew', 'TabResume', 'ResumeView', 'JobTabs', 'JobTitle', 'JobFiles', 'JobChoice', 'JobShots', 'SortBy', 'ByFolder', 'JobSortBy', 'JobByFolder', 'RunMissed', 'JobSubtitles', 'JobNames', 'PickMissed', 'PickView', 'PickFiles', 'PickTotal', 'PickGo', 'PickCancel', 'PickAll', 'PickNone', 'About', 'Mascot', 'Wave', 'Toast', 'ToastMascot', 'ToastTitle', 'ToastText', 'Choice', 'Labels', 'People', 'Paragraphs', 'Subtitles', 'Cues', 'List', 'Empty', 'Bar', 'Start', 'Stop', 'Remove', 'Status') {
+foreach ($name in 'RunList', 'TabStrip', 'TabNew', 'TabResume', 'ResumeView', 'JobTabs', 'JobTitle', 'JobFiles', 'JobChoice', 'JobShots', 'SortBy', 'ByFolder', 'JobSortBy', 'JobByFolder', 'HideDoneBox', 'JobHideDone', 'JobTotals', 'RunMissed', 'JobSubtitles', 'JobNames', 'PickMissed', 'PickView', 'PickFiles', 'PickTotal', 'PickGo', 'PickCancel', 'PickAll', 'PickNone', 'About', 'Mascot', 'Wave', 'Toast', 'ToastMascot', 'ToastTitle', 'ToastText', 'Choice', 'Labels', 'People', 'Paragraphs', 'Subtitles', 'Cues', 'List', 'Empty', 'Bar', 'Start', 'Stop', 'Remove', 'Status') {
     Set-Variable -Name $name -Value $window.FindName($name) -Scope Script
 }
 $assets = Join-Path $PSScriptRoot 'assets'
@@ -772,6 +775,7 @@ function Get-PartSaved($row) {
 
 function Complete-Current([string]$result) {
     $script:current.Status = $result
+    if ($script:hideDone) { [Windows.Data.CollectionViewSource]::GetDefaultView($rows).Refresh() }
     if ($result -eq 'Failed') { $script:failed++ }
     if ($script:current.ListLog) {
         if ($result -eq 'Done') { $detail = $script:current.Output }

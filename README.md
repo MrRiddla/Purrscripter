@@ -15,7 +15,7 @@ Purrscripter turns a pile of recordings into timestamped transcripts without bab
 - Marks words Whisper was unsure of so you can check them against the audio
 - Timestamped screen captures from video
 - Runs a list of files, with a checklist before it starts
-- Sorts by order added, name or size, and can group by folder
+- Sorts by order added, name or size, can group by folder, and can hide finished files
 - [Lets your AI assistant write that list for you](#let-your-ai-assistant-build-the-list)
 - Resume view for the last five jobs, showing what was missed
 - Renames speakers in a saved transcript dropped onto the window

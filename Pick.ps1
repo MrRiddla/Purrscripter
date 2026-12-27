@@ -26,12 +26,18 @@ function Update-PickTotal {
     $text = "$($chosen.Count) of $($script:picks.Count) selected"
     if ($chosen.Count) { $text += "  -  $(Format-Size $size), $(Format-Length $length) of recording" }
     if ($unknown) { $text += " (length unknown for $unknown)" }
+    $hidden = @($script:picks | Where-Object { $script:hideDone -and $_.Item.done }).Count
+    if ($hidden) { $text += "  -  $hidden finished hidden" }
     $script:pickTotal.Text = $text
     $script:pickGo.IsEnabled = $chosen.Count -gt 0
 }
 
 function Set-PickAll([bool]$on) {
-    foreach ($p in $script:picks) { $p.Check.IsChecked = $on -and $p.Check.IsEnabled }
+    # Files hidden by Filter Done are left as they are.
+    foreach ($p in $script:picks) {
+        if ($script:hideDone -and $p.Item.done) { continue }
+        $p.Check.IsChecked = $on -and $p.Check.IsEnabled
+    }
     Update-PickTotal
 }
 

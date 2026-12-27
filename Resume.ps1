@@ -90,6 +90,33 @@ function Open-InExplorer([string]$path) {
     Start-Process explorer.exe -ArgumentList $what
 }
 
+# The line under the list. Each percentage is out of all the job's files, counting what is on disk now.
+function Get-JobTotals($entries) {
+    $transcripts = 0; $subtitles = 0; $pictures = 0; $fixed = 0; $left = 0
+    foreach ($entry in $entries) {
+        $folder = [IO.Path]::Combine([IO.Path]::GetDirectoryName([string]$entry.path), "$([IO.Path]::GetFileNameWithoutExtension([string]$entry.path))_transcripts")
+        # A capture run that was cut off leaves only its unfinished ms*.jpg names.
+        $shots = Get-ChildItem -LiteralPath $folder -Directory -Filter 'screenshots*' -ErrorAction SilentlyContinue |
+            ForEach-Object { Get-ChildItem -LiteralPath $_.FullName -File -Filter *.jpg } |
+            Where-Object { $_.Name -notlike 'ms*' } | Select-Object -First 1
+        if ($shots) { $pictures++ }
+        if (-not $entry.txt -or -not (Test-Path -LiteralPath $entry.txt)) { continue }
+        $transcripts++
+        if (Test-Path -LiteralPath (Get-SubtitlePath $entry.txt)) { $subtitles++ }
+        if ([IO.File]::ReadAllText([string]$entry.txt).Contains('(unclear:')) { $left++; continue }
+        # Corrected means the run did have unsure words and none are left in the transcript.
+        if ($entry.review -and (Test-Path -LiteralPath $entry.review)) {
+            $review = Get-Content -LiteralPath $entry.review -Raw -Encoding UTF8 | ConvertFrom-Json
+            $unsure = $review.mark -and @($review.lines | Where-Object { @($_.words | Where-Object { $_[1] -lt 0.5 }).Count }).Count
+            if ($unsure) { $fixed++ }
+        }
+    }
+    $total = @($entries).Count
+    $share = { param($n) if ($total) { "$([int][Math]::Floor(100 * $n / $total))%" } else { '0%' } }
+    "Total files: $total     Transcripts: $(& $share $transcripts)     Subtitles: $(& $share $subtitles)     " +
+        "Screenshots: $(& $share $pictures)     Errors corrected: $(& $share $fixed)     Errors remain: $(& $share $left)"
+}
+
 function Show-Job([int]$number) {
     $jobs = @(Get-RecentJobs)
     $script:shownJob = $number
@@ -114,6 +141,7 @@ function Show-Job([int]$number) {
     $panel = $script:jobFiles
     $panel.Children.Clear()
     $script:jobChecks = @()
+    $script:jobTotals.Text = ''
     if (-not $jobs.Count) {
         $script:jobTitle.Text = 'No earlier jobs yet. They appear here after your next run.'
     } else {
@@ -127,12 +155,13 @@ function Show-Job([int]$number) {
         $folder = $null
         foreach ($thing in @(Get-SortOrder $things)) {
             $entry = $thing.Item
+            $state = Get-FileState $entry
+            if ($state.Done) { $done++ }
+            if ($script:hideDone -and $state.Done) { continue }
             if ($script:grouped -and $thing.Folder -ne $folder) {
                 $folder = $thing.Folder
                 [void]$panel.Children.Add((New-FolderHeader $folder))
             }
-            $state = Get-FileState $entry
-            if ($state.Done) { $done++ }
             $lines = New-Object Windows.Controls.StackPanel
             [void]$lines.Children.Add((New-Text ([IO.Path]::GetFileName([string]$entry.path)) '#F4F6FF'))
             $size = if (Test-Path -LiteralPath $entry.path) { Format-Size (Get-Item -LiteralPath $entry.path -Force).Length } else { 'Size unknown' }
@@ -162,6 +191,7 @@ function Show-Job([int]$number) {
         }
         $total = @(Get-JobFiles $data).Count
         $script:jobTitle.Text = "$($data.title)  -  $done of $total transcribed, $($total - $done) missed"
+        $script:jobTotals.Text = Get-JobTotals @(Get-JobFiles $data)
     }
     Update-JobButtons
 }
@@ -213,9 +243,11 @@ function Start-Missed {
 function Open-JobNames {
     $done = @($script:jobChecks | Where-Object { $_.Check.IsChecked -and $_.Done })
     $reviews = @($done | ForEach-Object { $_.Entry.review } | Where-Object { $_ -and (Test-Path -LiteralPath $_) })
-    if ($reviews.Count -and (Show-Finish $reviews)) { return }
-    # No review data: rename straight from the transcript.
-    foreach ($item in $done) { Show-Rename $item.Entry.txt }
+    if (-not ($reviews.Count -and (Show-Finish $reviews))) {
+        # No review data: rename straight from the transcript.
+        foreach ($item in $done) { Show-Rename $item.Entry.txt }
+    }
+    Show-Job $script:shownJob
 }
 
 # Subtitle files for ticked transcripts that have none, without transcribing again.
