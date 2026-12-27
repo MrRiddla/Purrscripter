@@ -43,6 +43,60 @@ Screenshots use made-up sample files.
 
 The first time you press it, Purrscripter asks whether to download the larger model or use the fast one you already have. Nothing large downloads without a yes. If the larger model is already on your computer, it is used without asking.
 
+## Batch lists, with help from an AI assistant
+
+A batch list is a plain `.txt` file with one full path per line. Drop it on the window, or use **Run a list...**. Lines starting with `#` are ignored.
+
+```text
+# Spring interviews
+C:\Users\you\Videos\Interview part 1.mp4
+C:\Users\you\Videos\Interview part 2.mp4
+D:\Recordings\Site walkthrough.m4a
+```
+
+### If the assistant can open your files
+
+For desktop apps and local agents with file access. Fill in the two brackets and paste:
+
+```text
+Make a batch list file for a transcription app.
+
+Look in: [folder to search, including subfolders]
+I want: [which recordings, for example "everything from March" or "all the interviews"]
+
+Rules for the file:
+- Plain UTF-8 text, saved as video_list.txt on my Desktop.
+- One file per line, as a full path starting with the drive letter.
+- Audio and video files only (mp4, mov, mkv, avi, webm, m4a, mp3, wav and similar).
+- Copy each path exactly from the folder listing. Never guess or invent a path.
+- No numbering, bullets, quotes or commentary. Lines starting with # are comments.
+- Do not move, rename, open or change any recording.
+
+Before saving, show me the list and how many files it has. If you are unsure whether a file belongs, ask me.
+```
+
+### If the assistant can only chat
+
+For a local model with no file access. First get the paths yourself: change the folder, then run this in PowerShell. It copies them to the clipboard.
+
+```powershell
+Get-ChildItem "$env:USERPROFILE\Videos" -Recurse -File | Where-Object Extension -in '.mp4','.mov','.mkv','.avi','.webm','.m4a','.mp3','.wav' | ForEach-Object FullName | Set-Clipboard
+```
+
+Then paste this, with your paths under it:
+
+```text
+Below are file paths. Keep only the ones that match: [which recordings you want].
+Reply with a single code block and nothing else: one path per line, copied exactly,
+with no numbering, quotes or changes. Do not add any path that is not below.
+
+[paste the paths here]
+```
+
+Save the reply as a `.txt` file. If you want every file, you don't need an assistant: paste the paths straight into the text file.
+
+The app shows the checklist before anything runs, so check it there. An assistant that runs online will see your file names.
+
 ## Setup
 
 You need Windows 10 or 11, Python 3, and [ffmpeg](https://ffmpeg.org/) on your PATH. It was built with Python 3.14.
