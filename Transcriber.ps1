@@ -25,6 +25,9 @@ namespace Transcriber {
             Changed("Fill");
         }
         public bool ShotsOnly { get; set; }
+        public int Added { get; set; }
+        public double Bytes { get; set; }
+        public string Folder { get; set; }
         public string Captures { get { return captures; } set { captures = value; Changed("Captures"); } }
         public string Tip { get { return tip; } set { tip = value; Changed("Tip"); } }
     }
@@ -246,7 +249,12 @@ $main = @'
       </StackPanel>
       <CheckBox x:Name="Paragraphs" Content="Paragraphs" Height="34" Margin="0,0,20,8"/>
       <CheckBox x:Name="Subtitles" Content="Subtitle file (.srt)" Height="34" Margin="0,0,20,8"/>
-      <CheckBox x:Name="Cues" Content="Review [?]" Height="34" Margin="0,0,0,8" ToolTip="Mark unsure words as (unclear: ...) and offer to fix them when the run is done"/>
+      <CheckBox x:Name="Cues" Content="Review [?]" Height="34" Margin="0,0,20,8" ToolTip="Mark unsure words as (unclear: ...) and offer to fix them when the run is done"/>
+      <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+        <TextBlock Text="Sort" VerticalAlignment="Center" Foreground="{StaticResource Muted}" Margin="0,0,10,0"/>
+        <ComboBox x:Name="SortBy" Width="170" Margin="0,0,14,0"/>
+        <CheckBox x:Name="ByFolder" Content="Group by folder" Height="34"/>
+      </StackPanel>
     </WrapPanel>
   </Border>
 
@@ -267,6 +275,13 @@ $main = @'
             </Setter>
           </Style>
         </ListView.Resources>
+        <ListView.GroupStyle>
+          <GroupStyle>
+            <GroupStyle.HeaderTemplate>
+              <DataTemplate><TextBlock Text="{Binding Name}" Foreground="#FCE3B6" FontSize="12.5" FontWeight="SemiBold" Margin="10,10,0,2"/></DataTemplate>
+            </GroupStyle.HeaderTemplate>
+          </GroupStyle>
+        </ListView.GroupStyle>
         <ListView.ItemContainerStyle>
           <Style TargetType="ListViewItem">
             <Setter Property="ToolTip" Value="{Binding Tip}"/>
@@ -412,7 +427,14 @@ $main = @'
   <Grid x:Name="ResumeView" Margin="-3" Grid.Row="1" Grid.RowSpan="3" Background="#181E42" Visibility="Collapsed">
     <DockPanel>
       <WrapPanel x:Name="JobTabs" DockPanel.Dock="Top" Margin="0,0,0,6"/>
-      <TextBlock x:Name="JobTitle" DockPanel.Dock="Top" TextWrapping="Wrap" Foreground="{StaticResource Cream}" Margin="2,0,0,10"/>
+      <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="12,0,0,0">
+          <TextBlock Text="Sort" VerticalAlignment="Center" Foreground="{StaticResource Muted}" Margin="0,0,10,0"/>
+          <ComboBox x:Name="JobSortBy" Width="170" Margin="0,0,14,0"/>
+          <CheckBox x:Name="JobByFolder" Content="Group by folder" Height="34"/>
+        </StackPanel>
+        <TextBlock x:Name="JobTitle" TextWrapping="Wrap" VerticalAlignment="Center" Foreground="{StaticResource Cream}" Margin="2,0,0,0"/>
+      </DockPanel>
       <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
         <Button x:Name="RunMissed" DockPanel.Dock="Right" Style="{StaticResource Primary}" Content="Run selected missed" Margin="10,0,0,0"/>
         <Button x:Name="JobSubtitles" DockPanel.Dock="Right" Content="Make subtitle files" Margin="10,0,0,0"/>
@@ -445,7 +467,7 @@ $main = @'
 '@
 
 $window = New-Window 'Title="Purrscripter" Width="1140" Height="700" MinWidth="780" MinHeight="520" AllowDrop="True" WindowStartupLocation="CenterScreen"' $main
-foreach ($name in 'RunList', 'TabStrip', 'TabNew', 'TabResume', 'ResumeView', 'JobTabs', 'JobTitle', 'JobFiles', 'JobChoice', 'JobShots', 'RunMissed', 'JobSubtitles', 'JobNames', 'PickMissed', 'PickView', 'PickFiles', 'PickTotal', 'PickGo', 'PickCancel', 'PickAll', 'PickNone', 'About', 'Mascot', 'Wave', 'Toast', 'ToastMascot', 'ToastTitle', 'ToastText', 'Choice', 'Labels', 'People', 'Paragraphs', 'Subtitles', 'Cues', 'List', 'Empty', 'Bar', 'Start', 'Stop', 'Remove', 'Status') {
+foreach ($name in 'RunList', 'TabStrip', 'TabNew', 'TabResume', 'ResumeView', 'JobTabs', 'JobTitle', 'JobFiles', 'JobChoice', 'JobShots', 'SortBy', 'ByFolder', 'JobSortBy', 'JobByFolder', 'RunMissed', 'JobSubtitles', 'JobNames', 'PickMissed', 'PickView', 'PickFiles', 'PickTotal', 'PickGo', 'PickCancel', 'PickAll', 'PickNone', 'About', 'Mascot', 'Wave', 'Toast', 'ToastMascot', 'ToastTitle', 'ToastText', 'Choice', 'Labels', 'People', 'Paragraphs', 'Subtitles', 'Cues', 'List', 'Empty', 'Bar', 'Start', 'Stop', 'Remove', 'Status') {
     Set-Variable -Name $name -Value $window.FindName($name) -Scope Script
 }
 $assets = Join-Path $PSScriptRoot 'assets'
@@ -585,6 +607,12 @@ function Add-Video([string[]]$paths) {
         $row.FilePath = $path
         $row.Tip = $path
         $row.Captures = [string]$choice.SelectedItem
+        $script:addedCount++
+        $row.Added = $script:addedCount
+        $row.Folder = [IO.Path]::GetDirectoryName($path)
+        $file = Get-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue
+        if ($file) { $row.Bytes = $file.Length }
+        $script:unsorted = $true
         $rows.Add($row)
         $script:queue.Enqueue($row)
         if ($script:running) { $script:total++ }
@@ -654,6 +682,7 @@ $about.Add_Click({ Show-About })
 . (Join-Path $PSScriptRoot 'Pick.ps1')
 . (Join-Path $PSScriptRoot 'Rename.ps1')
 . (Join-Path $PSScriptRoot 'Resume.ps1')
+. (Join-Path $PSScriptRoot 'Sort.ps1')
 $script:toReview = New-Object 'System.Collections.Generic.List[object]'
 $script:openLater = @()
 
@@ -811,6 +840,7 @@ $timer.Add_Tick({
             }
         }
     }
+    if ($script:unsorted) { Update-RowOrder }
     Start-Next
     Update-Controls
     Open-ListReview
@@ -822,6 +852,7 @@ $start.Add_Click({
     $script:finished = 0
     $script:failed = 0
     $script:toReview.Clear()
+    if ($script:unsorted) { Update-RowOrder }
     Start-Job-Record
     $toast.Visibility = 'Collapsed'
     $bar.Value = 0

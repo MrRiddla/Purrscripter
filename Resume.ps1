@@ -34,7 +34,7 @@ function Set-JobFile([string]$job, [string]$path, [string]$status, [string]$txt,
 
 # Files waiting at Start that did not come from a list become one job.
 function Start-Job-Record {
-    $loose = @($script:queue | Where-Object { -not $_.Job -and -not $_.ShotsOnly })
+    $loose = @($script:queue | Where-Object { -not $_.Job -and -not $_.ShotsOnly } | Sort-Object Added)
     $script:runJob = $null
     if (-not $loose.Count) { return }
     $title = if ($loose.Count -eq 1) { $loose[0].Name } else { "$($loose.Count) files" }
@@ -109,6 +109,8 @@ function Show-Job([int]$number) {
         [void]$strip.Children.Add($tab)
     }
 
+    # Re-sorting keeps the ticks.
+    $ticked = @($script:jobChecks | Where-Object { $_.Check.IsChecked } | ForEach-Object { "$($_.Job)|$($_.Entry.path)" })
     $panel = $script:jobFiles
     $panel.Children.Clear()
     $script:jobChecks = @()
@@ -117,7 +119,18 @@ function Show-Job([int]$number) {
     } else {
         $data = Read-Job $jobs[$number]
         $done = 0
-        foreach ($entry in @(Get-JobFiles $data)) {
+        $index = 0
+        $things = @(Get-JobFiles $data | ForEach-Object {
+            $file = Get-Item -LiteralPath $_.path -Force -ErrorAction SilentlyContinue
+            @{ Item = $_; Path = $_.path; Index = ($index++); Size = $(if ($file) { $file.Length } else { 0 }) }
+        })
+        $folder = $null
+        foreach ($thing in @(Get-SortOrder $things)) {
+            $entry = $thing.Item
+            if ($script:grouped -and $thing.Folder -ne $folder) {
+                $folder = $thing.Folder
+                [void]$panel.Children.Add((New-FolderHeader $folder))
+            }
             $state = Get-FileState $entry
             if ($state.Done) { $done++ }
             $lines = New-Object Windows.Controls.StackPanel
@@ -130,6 +143,7 @@ function Show-Job([int]$number) {
             [void]$lines.Children.Add((New-Text "$mark  $($state.Text)" $state.Color 12))
             $check = New-Object Windows.Controls.CheckBox
             $check.Content = $lines
+            $check.IsChecked = $ticked -contains "$($jobs[$number])|$($entry.path)"
             $check.Margin = '6,6,0,6'
             $check.HorizontalAlignment = 'Left'
             $check.ToolTip = [string]$entry.path
@@ -144,7 +158,7 @@ function Show-Job([int]$number) {
             [void]$row.Children.Add($open)
             [void]$row.Children.Add($check)
             [void]$panel.Children.Add($row)
-            $script:jobChecks += @{ Entry = $entry; Check = $check; Done = $state.Done; Job = $jobs[$number] }
+            $script:jobChecks += @{ Index = $thing.Index; Entry = $entry; Check = $check; Done = $state.Done; Job = $jobs[$number] }
         }
         $total = @(Get-JobFiles $data).Count
         $script:jobTitle.Text = "$($data.title)  -  $done of $total transcribed, $($total - $done) missed"
@@ -164,7 +178,7 @@ function Update-JobButtons {
 # Pictures only, for the ticked recordings, through the same queue. Nothing is transcribed again,
 # and the job's record of what was done or missed is left alone.
 function Start-Shots {
-    $chosen = @($script:jobChecks | Where-Object { $_.Check.IsChecked -and (Test-Path -LiteralPath $_.Entry.path) })
+    $chosen = @($script:jobChecks | Where-Object { $_.Check.IsChecked -and (Test-Path -LiteralPath $_.Entry.path) } | Sort-Object { $_.Index })
     if (-not $chosen.Count) { return }
     $before = $script:rows.Count
     Add-Video @($chosen | ForEach-Object { [string]$_.Entry.path })
@@ -184,7 +198,7 @@ function Select-Missed {
 function Start-Missed {
     $chosen = @($script:jobChecks | Where-Object { $_.Check.IsChecked -and -not $_.Done -and (Test-Path -LiteralPath $_.Entry.path) })
     $waiting = @($script:rows | Where-Object { $_.Status -ne 'Done' -and $_.Status -ne 'Failed' -and -not $_.ShotsOnly } | ForEach-Object { $_.FilePath })
-    $chosen = @($chosen | Where-Object { $waiting -notcontains $_.Entry.path })
+    $chosen = @($chosen | Where-Object { $waiting -notcontains $_.Entry.path } | Sort-Object { $_.Index })
     if (-not $chosen.Count) { $script:status.Text = 'Those recordings are missing or already waiting.'; Show-Tab 'new'; return }
     $before = $script:rows.Count
     Add-Video @($chosen | ForEach-Object { [string]$_.Entry.path })

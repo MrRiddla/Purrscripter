@@ -45,10 +45,9 @@ function Close-Pick([string]$message) {
 
 # Takes one file out of this run. The list file and the recording are not touched.
 function Remove-Pick($pick) {
-    $script:pickFiles.Children.Remove($pick.Row)
     $script:removedPicks += $pick
     $script:picks = @($script:picks | Where-Object { $_.Item.path -ne $pick.Item.path -or $_.Row -ne $pick.Row })
-    if ($script:picks.Count) { Update-PickTotal }
+    if ($script:picks.Count) { Update-PickOrder; Update-PickTotal }
     else { Close-Pick 'Every file was removed from the list. Nothing was run.' }
 }
 
@@ -92,9 +91,9 @@ function Start-ListRun([string]$file) {
         $remove.Add_Click({ Remove-Pick $this.Tag })
         [void]$row.Children.Add($remove)
         [void]$row.Children.Add($check)
-        [void]$script:pickFiles.Children.Add($row)
         $script:picks += $pick
     }
+    Update-PickOrder
     Update-PickTotal
     $script:pickView.Visibility = 'Visible'
     $script:status.Text = 'Ready.'
