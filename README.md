@@ -2,6 +2,8 @@
 
 A Vibe-Coded Whisper Based Video Transcribing App, made for batch runs.
 
+**Free. No in-app purchases, no ads.** Honestly, I'm not about that life.
+
 Purrscripter turns a pile of recordings into timestamped transcripts without babysitting. Drop in videos or audio, or a text file listing them, and let it run. It works on your own computer with Whisper, so your recordings are never uploaded. When the run is done it asks for the things only a person knows, such as who each speaker is and what was said in the unclear spots, and fixes the saved files in place.
 
 ![A run in progress, with a bar for each file and one for the whole run](docs/screenshots/running.png)
