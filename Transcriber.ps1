@@ -24,6 +24,7 @@ namespace Transcriber {
             Fill = System.Math.Max(0, System.Math.Min(100, percent)) * 1.26;
             Changed("Fill");
         }
+        public bool ShotsOnly { get; set; }
         public string Captures { get { return captures; } set { captures = value; Changed("Captures"); } }
         public string Tip { get { return tip; } set { tip = value; Changed("Tip"); } }
     }
@@ -418,6 +419,11 @@ $main = @'
         <Button x:Name="JobNames" DockPanel.Dock="Right" Content="Speaker names" Margin="10,0,0,0"/>
         <Button x:Name="PickMissed" DockPanel.Dock="Left" Content="Select all missed" HorizontalAlignment="Left"/>
       </DockPanel>
+      <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,12,0,0">
+        <TextBlock Text="Screen captures" VerticalAlignment="Center" Foreground="{StaticResource Muted}" Margin="2,0,10,0"/>
+        <ComboBox x:Name="JobChoice" Width="180" Margin="0,0,10,0"/>
+        <Button x:Name="JobShots" Content="Take screenshots"/>
+      </StackPanel>
       <Border Style="{StaticResource Card}" Padding="10,8,6,8">
         <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel x:Name="JobFiles"/></ScrollViewer>
       </Border>
@@ -439,7 +445,7 @@ $main = @'
 '@
 
 $window = New-Window 'Title="Purrscripter" Width="1140" Height="700" MinWidth="780" MinHeight="520" AllowDrop="True" WindowStartupLocation="CenterScreen"' $main
-foreach ($name in 'RunList', 'TabStrip', 'TabNew', 'TabResume', 'ResumeView', 'JobTabs', 'JobTitle', 'JobFiles', 'RunMissed', 'JobSubtitles', 'JobNames', 'PickMissed', 'PickView', 'PickFiles', 'PickTotal', 'PickGo', 'PickCancel', 'PickAll', 'PickNone', 'About', 'Mascot', 'Wave', 'Toast', 'ToastMascot', 'ToastTitle', 'ToastText', 'Choice', 'Labels', 'People', 'Paragraphs', 'Subtitles', 'Cues', 'List', 'Empty', 'Bar', 'Start', 'Stop', 'Remove', 'Status') {
+foreach ($name in 'RunList', 'TabStrip', 'TabNew', 'TabResume', 'ResumeView', 'JobTabs', 'JobTitle', 'JobFiles', 'JobChoice', 'JobShots', 'RunMissed', 'JobSubtitles', 'JobNames', 'PickMissed', 'PickView', 'PickFiles', 'PickTotal', 'PickGo', 'PickCancel', 'PickAll', 'PickNone', 'About', 'Mascot', 'Wave', 'Toast', 'ToastMascot', 'ToastTitle', 'ToastText', 'Choice', 'Labels', 'People', 'Paragraphs', 'Subtitles', 'Cues', 'List', 'Empty', 'Bar', 'Start', 'Stop', 'Remove', 'Status') {
     Set-Variable -Name $name -Value $window.FindName($name) -Scope Script
 }
 $assets = Join-Path $PSScriptRoot 'assets'
@@ -504,6 +510,10 @@ $modes = [ordered]@{
 }
 foreach ($key in $modes.Keys) { [void]$choice.Items.Add($key) }
 $choice.SelectedIndex = 0
+# The Resume view has the same choice; changing either one changes both.
+foreach ($key in $modes.Keys) { [void]$jobChoice.Items.Add($key) }
+$jobChoice.SelectedIndex = 0
+$jobChoice.Add_SelectionChanged({ $choice.SelectedIndex = $jobChoice.SelectedIndex; Update-JobButtons })
 [void]$people.Items.Add('Guess')
 foreach ($n in 1..20) { [void]$people.Items.Add([string]$n) }
 $people.SelectedIndex = 0
@@ -680,7 +690,7 @@ function Start-Next {
     }
     if (-not $script:worker -or $script:worker.HasExited) { Start-Worker }
     $script:current = $script:queue.Dequeue()
-    if (-not $script:current.Job) {
+    if (-not $script:current.Job -and -not $script:current.ShotsOnly) {
         if (-not $script:runJob) { $script:runJob = New-Job $script:current.Name @() }
         $script:current.Job = $script:runJob
         Set-JobFile $script:runJob $script:current.FilePath 'not run'
@@ -692,6 +702,7 @@ function Start-Next {
     $wanted = @(if ($paragraphs.IsChecked) { 'paragraphs' }; if ($subtitles.IsChecked) { 'srt' }; if ($cues.IsChecked -or $labels.IsChecked) { 'review' }; if ($cues.IsChecked) { 'mark' }) -join ','
     $script:current.Review = $null
     if (-not $wanted) { $wanted = '-' }
+    if ($script:current.ShotsOnly) { $speakers = 'off'; $wanted = 'shots' }
     Send-Line ($modes[$script:current.Captures], $speakers, $wanted, $script:current.FilePath -join "`t")
 }
 
@@ -818,8 +829,9 @@ $start.Add_Click({
 })
 # Until Start is pressed, waiting files follow the capture choice.
 $choice.Add_SelectionChanged({
+    $jobChoice.SelectedIndex = $choice.SelectedIndex
     if ($script:running) { return }
-    foreach ($row in $script:queue) { $row.Captures = [string]$choice.SelectedItem }
+    foreach ($row in $script:queue) { if (-not $row.ShotsOnly) { $row.Captures = [string]$choice.SelectedItem } }
 })
 
 # Stops the current file and holds the rest. Start picks up again from the stopped file.
@@ -857,6 +869,7 @@ $pickMissed.Add_Click({ Select-Missed })
 $runMissed.Add_Click({ Start-Missed })
 $jobNames.Add_Click({ Open-JobNames })
 $jobSubtitles.Add_Click({ Add-JobSubtitles })
+$jobShots.Add_Click({ Start-Shots })
 
 $runList.Add_Click({
     $picker = New-Object Microsoft.Win32.OpenFileDialog

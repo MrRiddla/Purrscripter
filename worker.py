@@ -536,6 +536,12 @@ def main():
             if mode != "none" and picture:
                 say("STATUS", f"Taking screen captures: {video.name}")
                 captures = capture(video, mode)
+            if "shots" in wanted:  # pictures only, asked for from the Resume view
+                if captures:
+                    say("DONE", captures)
+                else:
+                    say("ERROR", "This file has no picture to capture.")
+                continue
             if not sound:
                 if captures:
                     say("DONE", captures)

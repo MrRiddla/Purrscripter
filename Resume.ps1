@@ -34,7 +34,7 @@ function Set-JobFile([string]$job, [string]$path, [string]$status, [string]$txt,
 
 # Files waiting at Start that did not come from a list become one job.
 function Start-Job-Record {
-    $loose = @($script:queue | Where-Object { -not $_.Job })
+    $loose = @($script:queue | Where-Object { -not $_.Job -and -not $_.ShotsOnly })
     $script:runJob = $null
     if (-not $loose.Count) { return }
     $title = if ($loose.Count -eq 1) { $loose[0].Name } else { "$($loose.Count) files" }
@@ -157,6 +157,22 @@ function Update-JobButtons {
     $script:runMissed.IsEnabled = @($chosen | Where-Object { -not $_.Done }).Count -gt 0
     $script:jobNames.IsEnabled = @($chosen | Where-Object { $_.Done }).Count -gt 0
     $script:jobSubtitles.IsEnabled = $script:jobNames.IsEnabled
+    $script:jobShots.IsEnabled = $script:jobChoice.SelectedIndex -gt 0 -and
+        @($chosen | Where-Object { Test-Path -LiteralPath $_.Entry.path }).Count -gt 0
+}
+
+# Pictures only, for the ticked recordings, through the same queue. Nothing is transcribed again,
+# and the job's record of what was done or missed is left alone.
+function Start-Shots {
+    $chosen = @($script:jobChecks | Where-Object { $_.Check.IsChecked -and (Test-Path -LiteralPath $_.Entry.path) })
+    if (-not $chosen.Count) { return }
+    $before = $script:rows.Count
+    Add-Video @($chosen | ForEach-Object { [string]$_.Entry.path })
+    for ($i = $before; $i -lt $script:rows.Count; $i++) { $script:rows[$i].ShotsOnly = $true }
+    Show-Tab 'new'
+    if (-not $script:running) {
+        $script:start.RaiseEvent((New-Object Windows.RoutedEventArgs([Windows.Controls.Primitives.ButtonBase]::ClickEvent)))
+    }
 }
 
 function Select-Missed {
@@ -167,7 +183,7 @@ function Select-Missed {
 # Sends the ticked missed files back through the window, on the same job.
 function Start-Missed {
     $chosen = @($script:jobChecks | Where-Object { $_.Check.IsChecked -and -not $_.Done -and (Test-Path -LiteralPath $_.Entry.path) })
-    $waiting = @($script:rows | Where-Object { $_.Status -ne 'Done' -and $_.Status -ne 'Failed' } | ForEach-Object { $_.FilePath })
+    $waiting = @($script:rows | Where-Object { $_.Status -ne 'Done' -and $_.Status -ne 'Failed' -and -not $_.ShotsOnly } | ForEach-Object { $_.FilePath })
     $chosen = @($chosen | Where-Object { $waiting -notcontains $_.Entry.path })
     if (-not $chosen.Count) { $script:status.Text = 'Those recordings are missing or already waiting.'; Show-Tab 'new'; return }
     $before = $script:rows.Count
