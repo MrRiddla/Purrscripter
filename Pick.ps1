@@ -80,6 +80,9 @@ function Start-ListRun([string]$file) {
         $color = if ($item.done -or $null -eq $item.size) { '#F39A8B' } else { '#AAB0CC' }
         [void]$lines.Children.Add((New-Text ([IO.Path]::GetFileName([string]$item.path)) '#F4F6FF'))
         [void]$lines.Children.Add((New-Text ($details -join '  -  ') $color 12))
+        $where = New-Text ([IO.Path]::GetDirectoryName([string]$item.path)) '#AAB0CC' 12
+        $where.TextWrapping = 'Wrap'; $where.MaxWidth = 500
+        [void]$lines.Children.Add($where)
         $check = New-Object Windows.Controls.CheckBox
         $check.Content = $lines
         $check.HorizontalAlignment = 'Left'

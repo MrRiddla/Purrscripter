@@ -29,6 +29,7 @@ namespace Transcriber {
         public int Added { get; set; }
         public double Bytes { get; set; }
         public string Folder { get; set; }
+        public string Details { get; set; }
         public string Captures { get { return captures; } set { captures = value; Changed("Captures"); } }
         public string Tip { get { return tip; } set { tip = value; Changed("Tip"); } }
     }
@@ -308,7 +309,12 @@ $main = @'
           <GridView AllowsColumnReorder="False">
             <GridViewColumn Header="FILE" Width="470">
               <GridViewColumn.CellTemplate>
-                <DataTemplate><TextBlock Text="{Binding Name}" Foreground="#F4F6FF" TextTrimming="CharacterEllipsis"/></DataTemplate>
+                <DataTemplate>
+                  <StackPanel>
+                    <TextBlock Text="{Binding Name}" Foreground="#F4F6FF" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="{Binding Details}" Foreground="#AAB0CC" FontSize="12" TextWrapping="Wrap"/>
+                  </StackPanel>
+                </DataTemplate>
               </GridViewColumn.CellTemplate>
             </GridViewColumn>
             <GridViewColumn Header="STATUS" Width="150">
@@ -614,6 +620,7 @@ function Add-Video([string[]]$paths) {
         $row.Folder = [IO.Path]::GetDirectoryName($path)
         $file = Get-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue
         if ($file) { $row.Bytes = $file.Length }
+        $row.Details = "$(if ($file) { Format-Size $file.Length } else { 'Size unknown' })  -  $($row.Folder)"
         $script:unsorted = $true
         $rows.Add($row)
         $script:queue.Enqueue($row)
