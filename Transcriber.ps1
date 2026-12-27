@@ -25,6 +25,7 @@ namespace Transcriber {
             Changed("Fill");
         }
         public bool ShotsOnly { get; set; }
+        public bool WantSrt { get; set; }
         public int Added { get; set; }
         public double Bytes { get; set; }
         public string Folder { get; set; }
@@ -439,14 +440,14 @@ $main = @'
       </DockPanel>
       <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
         <Button x:Name="RunMissed" DockPanel.Dock="Right" Style="{StaticResource Primary}" Content="Run selected missed" Margin="10,0,0,0"/>
-        <Button x:Name="JobSubtitles" DockPanel.Dock="Right" Content="Make subtitle files" Margin="10,0,0,0"/>
+        <Button x:Name="JobSubtitles" DockPanel.Dock="Right" Content="Subtitles" Margin="10,0,0,0"/>
         <Button x:Name="JobNames" DockPanel.Dock="Right" Content="Speaker names" Margin="10,0,0,0"/>
+        <Button x:Name="JobShots" DockPanel.Dock="Right" Content="Screenshots" Margin="10,0,0,0"/>
         <Button x:Name="PickMissed" DockPanel.Dock="Left" Content="Select all missed" HorizontalAlignment="Left"/>
       </DockPanel>
       <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,12,0,0">
         <TextBlock Text="Screen captures" VerticalAlignment="Center" Foreground="{StaticResource Muted}" Margin="2,0,10,0"/>
-        <ComboBox x:Name="JobChoice" Width="180" Margin="0,0,10,0"/>
-        <Button x:Name="JobShots" Content="Take screenshots"/>
+        <ComboBox x:Name="JobChoice" Width="180"/>
       </StackPanel>
       <TextBlock x:Name="JobTotals" DockPanel.Dock="Bottom" TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource Muted}" Margin="4,8,0,0"/>
       <Border Style="{StaticResource Card}" Padding="10,8,6,8">
@@ -538,7 +539,11 @@ $choice.SelectedIndex = 0
 # The Resume view has the same choice; changing either one changes both.
 foreach ($key in $modes.Keys) { [void]$jobChoice.Items.Add($key) }
 $jobChoice.SelectedIndex = 0
-$jobChoice.Add_SelectionChanged({ $choice.SelectedIndex = $jobChoice.SelectedIndex; Update-JobButtons })
+$jobChoice.Add_SelectionChanged({
+    $choice.SelectedIndex = $jobChoice.SelectedIndex
+    # Choosing no captures also takes Screenshots out of the picked actions.
+    if ($jobChoice.SelectedIndex -eq 0 -and $script:actions.shots) { Switch-Action 'shots' } else { Update-JobButtons }
+})
 [void]$people.Items.Add('Guess')
 foreach ($n in 1..20) { [void]$people.Items.Add([string]$n) }
 $people.SelectedIndex = 0
@@ -734,6 +739,7 @@ function Start-Next {
     $wanted = @(if ($paragraphs.IsChecked) { 'paragraphs' }; if ($subtitles.IsChecked) { 'srt' }; if ($cues.IsChecked -or $labels.IsChecked) { 'review' }; if ($cues.IsChecked) { 'mark' }) -join ','
     $script:current.Review = $null
     if (-not $wanted) { $wanted = '-' }
+    if ($script:current.WantSrt -and -not $subtitles.IsChecked) { $wanted = (@($wanted -split ',' | Where-Object { $_ -ne '-' }) + 'srt') -join ',' }
     if ($script:current.ShotsOnly) { $speakers = 'off'; $wanted = 'shots' }
     Send-Line ($modes[$script:current.Captures], $speakers, $wanted, $script:current.FilePath -join "`t")
 }
@@ -901,10 +907,10 @@ $pickAll.Add_Click({ Set-PickAll $true })
 $pickNone.Add_Click({ Set-PickAll $false })
 $tabResume.Add_Click({ Show-Tab 'resume' })
 $pickMissed.Add_Click({ Select-Missed })
-$runMissed.Add_Click({ Start-Missed })
-$jobNames.Add_Click({ Open-JobNames })
-$jobSubtitles.Add_Click({ Add-JobSubtitles })
-$jobShots.Add_Click({ Start-Shots })
+$runMissed.Add_Click({ Start-Selected })
+$jobNames.Add_Click({ Switch-Action 'names' })
+$jobSubtitles.Add_Click({ Switch-Action 'subtitles' })
+$jobShots.Add_Click({ Switch-Action 'shots' })
 
 $runList.Add_Click({
     $picker = New-Object Microsoft.Win32.OpenFileDialog

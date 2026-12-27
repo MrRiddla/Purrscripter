@@ -94,12 +94,7 @@ function Open-InExplorer([string]$path) {
 function Get-JobTotals($entries) {
     $transcripts = 0; $subtitles = 0; $pictures = 0; $fixed = 0; $left = 0
     foreach ($entry in $entries) {
-        $folder = [IO.Path]::Combine([IO.Path]::GetDirectoryName([string]$entry.path), "$([IO.Path]::GetFileNameWithoutExtension([string]$entry.path))_transcripts")
-        # A capture run that was cut off leaves only its unfinished ms*.jpg names.
-        $shots = Get-ChildItem -LiteralPath $folder -Directory -Filter 'screenshots*' -ErrorAction SilentlyContinue |
-            ForEach-Object { Get-ChildItem -LiteralPath $_.FullName -File -Filter *.jpg } |
-            Where-Object { $_.Name -notlike 'ms*' } | Select-Object -First 1
-        if ($shots) { $pictures++ }
+        if (Test-Shots ([string]$entry.path)) { $pictures++ }
         if (-not $entry.txt -or -not (Test-Path -LiteralPath $entry.txt)) { continue }
         $transcripts++
         if (Test-Path -LiteralPath (Get-SubtitlePath $entry.txt)) { $subtitles++ }
@@ -115,6 +110,16 @@ function Get-JobTotals($entries) {
     $share = { param($n) if ($total) { "$([int][Math]::Floor(100 * $n / $total))%" } else { '0%' } }
     "Total files: $total     Transcripts: $(& $share $transcripts)     Subtitles: $(& $share $subtitles)     " +
         "Screenshots: $(& $share $pictures)     Errors corrected: $(& $share $fixed)     Errors remain: $(& $share $left)"
+}
+
+$audioOnly = '.mp3', '.wav', '.m4a', '.aac', '.flac', '.ogg', '.wma', '.opus'
+
+# True when a finished set of screen captures exists. A cut-off run leaves only ms*.jpg names.
+function Test-Shots([string]$video) {
+    $folder = [IO.Path]::Combine([IO.Path]::GetDirectoryName($video), "$([IO.Path]::GetFileNameWithoutExtension($video))_transcripts")
+    [bool](Get-ChildItem -LiteralPath $folder -Directory -Filter 'screenshots*' -ErrorAction SilentlyContinue |
+        ForEach-Object { Get-ChildItem -LiteralPath $_.FullName -File -Filter *.jpg } |
+        Where-Object { $_.Name -notlike 'ms*' } | Select-Object -First 1)
 }
 
 function Show-Job([int]$number) {
@@ -196,31 +201,41 @@ function Show-Job([int]$number) {
     Update-JobButtons
 }
 
-function Update-JobButtons {
-    $chosen = @($script:jobChecks | Where-Object { $_.Check.IsChecked })
-    $script:runMissed.IsEnabled = @($chosen | Where-Object { -not $_.Done }).Count -gt 0
-    $script:jobNames.IsEnabled = @($chosen | Where-Object { $_.Done }).Count -gt 0
-    $script:jobSubtitles.IsEnabled = $script:jobNames.IsEnabled
-    $script:jobShots.IsEnabled = $script:jobChoice.SelectedIndex -gt 0 -and
-        @($chosen | Where-Object { Test-Path -LiteralPath $_.Entry.path }).Count -gt 0
+# Which of the three actions are highlighted. With none, the view works on missed transcripts.
+$script:actions = @{ shots = $false; names = $false; subtitles = $false }
+
+function Switch-Action([string]$name) {
+    $script:actions[$name] = -not $script:actions[$name]
+    # Screenshots need an interval, so pick one if none is chosen.
+    if ($name -eq 'shots' -and $script:actions.shots -and $script:jobChoice.SelectedIndex -eq 0) { $script:jobChoice.SelectedIndex = 1 }
+    Update-JobButtons
 }
 
-# Pictures only, for the ticked recordings, through the same queue. Nothing is transcribed again,
-# and the job's record of what was done or missed is left alone.
-function Start-Shots {
-    $chosen = @($script:jobChecks | Where-Object { $_.Check.IsChecked -and (Test-Path -LiteralPath $_.Entry.path) } | Sort-Object { $_.Index })
-    if (-not $chosen.Count) { return }
-    $before = $script:rows.Count
-    Add-Video @($chosen | ForEach-Object { [string]$_.Entry.path })
-    for ($i = $before; $i -lt $script:rows.Count; $i++) { $script:rows[$i].ShotsOnly = $true }
-    Show-Tab 'new'
-    if (-not $script:running) {
-        $script:start.RaiseEvent((New-Object Windows.RoutedEventArgs([Windows.Controls.Primitives.ButtonBase]::ClickEvent)))
+function Update-JobButtons {
+    foreach ($pair in @(@($script:jobShots, 'shots'), @($script:jobNames, 'names'), @($script:jobSubtitles, 'subtitles'))) {
+        $on = $script:actions[$pair[1]]
+        $pair[0].Background = if ($on) { '#99B87A56' } else { 'Transparent' }
+        $pair[0].BorderBrush = if ($on) { '#FCE3B6' } else { '#4A548A' }
     }
+    $chosen = @($script:jobChecks | Where-Object { $_.Check.IsChecked })
+    $script:runMissed.IsEnabled = if ($script:actions.Values -contains $true) { $chosen.Count -gt 0 }
+        else { @($chosen | Where-Object { -not $_.Done }).Count -gt 0 }
+}
+
+# True when a file still lacks what one of the highlighted actions makes.
+function Test-Missing($item) {
+    $path = [string]$item.Entry.path
+    $here = Test-Path -LiteralPath $path
+    if ($script:actions.shots -and $here -and $audioOnly -notcontains [IO.Path]::GetExtension($path).ToLower() -and -not (Test-Shots $path)) { return $true }
+    if (-not $item.Done) { return $here -and ($script:actions.names -or $script:actions.subtitles) }
+    if ($script:actions.subtitles -and -not (Test-Path -LiteralPath (Get-SubtitlePath $item.Entry.txt))) { return $true }
+    # Speakers are unnamed while the transcript still says "Speaker 1:" and so on.
+    $script:actions.names -and [IO.File]::ReadAllText([string]$item.Entry.txt) -match '\bSpeaker \d+:'
 }
 
 function Select-Missed {
-    foreach ($item in $script:jobChecks) { $item.Check.IsChecked = -not $item.Done }
+    $picked = $script:actions.Values -contains $true
+    foreach ($item in $script:jobChecks) { $item.Check.IsChecked = if ($picked) { Test-Missing $item } else { -not $item.Done } }
     Update-JobButtons
 }
 
@@ -233,6 +248,41 @@ function Start-Missed {
     $before = $script:rows.Count
     Add-Video @($chosen | ForEach-Object { [string]$_.Entry.path })
     for ($i = $before; $i -lt $script:rows.Count; $i++) { $script:rows[$i].Job = $chosen[0].Job }
+    Show-Tab 'new'
+    if (-not $script:running) {
+        $script:start.RaiseEvent((New-Object Windows.RoutedEventArgs([Windows.Controls.Primitives.ButtonBase]::ClickEvent)))
+    }
+}
+
+# Run selected missed. With actions highlighted, does those for the ticked files; a file that has no
+# transcript yet is transcribed first when names or subtitles are wanted.
+function Start-Selected {
+    if (-not ($script:actions.Values -contains $true)) { Start-Missed; return }
+    $chosen = @($script:jobChecks | Where-Object { $_.Check.IsChecked } | Sort-Object { $_.Index })
+    if (-not $chosen.Count) { return }
+    $needText = $script:actions.names -or $script:actions.subtitles
+    $waiting = @($script:rows | Where-Object { $_.Status -ne 'Done' -and $_.Status -ne 'Failed' } | ForEach-Object { $_.FilePath })
+    $present = @($chosen | Where-Object { (Test-Path -LiteralPath $_.Entry.path) -and $waiting -notcontains $_.Entry.path })
+    $transcribe = @($present | Where-Object { $needText -and -not $_.Done })
+    $shots = @($present | Where-Object { $script:actions.shots -and $transcribe -notcontains $_ })
+    $subtitlesToo = $script:actions.subtitles
+    $job = $chosen[0].Job
+
+    # Names first, so new subtitle files carry them.
+    if ($script:actions.names -and @($chosen | Where-Object { $_.Done }).Count) { Open-JobNames }
+    if ($subtitlesToo -and @($chosen | Where-Object { $_.Done }).Count) { Add-JobSubtitles }
+
+    if (-not $transcribe.Count -and -not $shots.Count) { return }
+    if ($transcribe.Count) {
+        $before = $script:rows.Count
+        Add-Video @($transcribe | ForEach-Object { [string]$_.Entry.path })
+        for ($i = $before; $i -lt $script:rows.Count; $i++) { $script:rows[$i].Job = $job; $script:rows[$i].WantSrt = $subtitlesToo }
+    }
+    if ($shots.Count) {
+        $before = $script:rows.Count
+        Add-Video @($shots | ForEach-Object { [string]$_.Entry.path })
+        for ($i = $before; $i -lt $script:rows.Count; $i++) { $script:rows[$i].ShotsOnly = $true }
+    }
     Show-Tab 'new'
     if (-not $script:running) {
         $script:start.RaiseEvent((New-Object Windows.RoutedEventArgs([Windows.Controls.Primitives.ButtonBase]::ClickEvent)))
