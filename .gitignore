@@ -1,0 +1,20 @@
+# Your recordings' names, transcripts and job history stay on this computer.
+reviews/
+jobs/
+batch_logs/
+video_list.txt
+*.log
+*_transcripts/
+
+# Downloaded separately; see README.md.
+models/
+
+# Local backups and old versions.
+*.before-*
+*.classic.ps1
+*.modern.ps1
+__pycache__/
+
+# Source artwork, not needed to run the app.
+assets/brand-sheet.webp
+assets/icon-source.webp
