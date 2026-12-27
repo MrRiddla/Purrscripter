@@ -84,6 +84,12 @@ function Get-FileState($entry) {
     @{ Done = $false; Text = "Missed: $why"; Color = '#F39A8B' }
 }
 
+# Shows the recording selected in its folder, or just the folder if the recording is gone.
+function Open-InExplorer([string]$path) {
+    $what = if (Test-Path -LiteralPath $path) { "/select,`"$path`"" } else { "`"$([IO.Path]::GetDirectoryName($path))`"" }
+    Start-Process explorer.exe -ArgumentList $what
+}
+
 function Show-Job([int]$number) {
     $jobs = @(Get-RecentJobs)
     $script:shownJob = $number
@@ -116,6 +122,10 @@ function Show-Job([int]$number) {
             if ($state.Done) { $done++ }
             $lines = New-Object Windows.Controls.StackPanel
             [void]$lines.Children.Add((New-Text ([IO.Path]::GetFileName([string]$entry.path)) '#F4F6FF'))
+            $size = if (Test-Path -LiteralPath $entry.path) { Format-Size (Get-Item -LiteralPath $entry.path -Force).Length } else { 'Size unknown' }
+            $where = New-Text "$size  -  $([IO.Path]::GetDirectoryName([string]$entry.path))" '#AAB0CC' 12
+            $where.TextWrapping = 'Wrap'; $where.MaxWidth = 500
+            [void]$lines.Children.Add($where)
             $mark = if ($state.Done) { [string][char]0x2714 } else { [string][char]0x25CB }
             [void]$lines.Children.Add((New-Text "$mark  $($state.Text)" $state.Color 12))
             $check = New-Object Windows.Controls.CheckBox
@@ -124,7 +134,16 @@ function Show-Job([int]$number) {
             $check.HorizontalAlignment = 'Left'
             $check.ToolTip = [string]$entry.path
             $check.Add_Click({ Update-JobButtons })
-            [void]$panel.Children.Add($check)
+            $open = New-SmallButton 'Open in Explorer' ([string]$entry.path)
+            $open.IsEnabled = Test-Path -LiteralPath ([IO.Path]::GetDirectoryName([string]$entry.path))
+            $open.VerticalAlignment = 'Center'
+            $open.Margin = '8,0,8,0'
+            $open.Add_Click({ Open-InExplorer $this.Tag })
+            $row = New-Object Windows.Controls.DockPanel
+            [Windows.Controls.DockPanel]::SetDock($open, 'Right')
+            [void]$row.Children.Add($open)
+            [void]$row.Children.Add($check)
+            [void]$panel.Children.Add($row)
             $script:jobChecks += @{ Entry = $entry; Check = $check; Done = $state.Done; Job = $jobs[$number] }
         }
         $total = @(Get-JobFiles $data).Count
