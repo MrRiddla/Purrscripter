@@ -32,6 +32,17 @@ Name the speakers and check the unclear lines after the run, or skip and keep th
 
 Screenshots use made-up sample files.
 
+## Two models and "Try again"
+
+| Model | Used for | Download |
+|---|---|---|
+| Fast (`large-v3-turbo`) | All normal transcribing | About 1.6 GB, on first use |
+| Larger (`large-v3`) | Only "Try again", if you choose it | About 3 GB, optional |
+
+**Try again** sits under each unclear line in the Finish up window. It re-listens to just that line with cleaned-up sound and puts the result in the text box, for you to keep or edit.
+
+The first time you press it, Purrscripter asks whether to download the larger model or use the fast one you already have. Nothing large downloads without a yes. If the larger model is already on your computer, it is used without asking.
+
 ## Setup
 
 You need Windows 10 or 11, Python 3, and [ffmpeg](https://ffmpeg.org/) on your PATH. It was built with Python 3.14.
@@ -42,7 +53,7 @@ Download this repository (Code, then Download ZIP) and unzip it. In PowerShell, 
 pip install -r requirements.txt
 ```
 
-The speech model downloads on first use (about 1.6 GB). "Try again" on an unclear line uses a larger one (about 3 GB).
+The fast speech model downloads on first use (about 1.6 GB).
 
 Speaker labels need two more models:
 

@@ -460,6 +460,16 @@ def capture(video, mode):
     return folder
 
 
+def installed(name):
+    """True when the model is already on this computer."""
+    from faster_whisper import download_model
+
+    try:
+        return (Path(download_model(name, local_files_only=True)) / "model.bin").exists()
+    except Exception:
+        return False
+
+
 def ready_model(name=MODEL):
     import ctranslate2
 
@@ -478,6 +488,7 @@ def ready_model(name=MODEL):
 def main():
     model = None
     device = None
+    loaded = None  # which model a second try is using
     # readline, not iteration: ask_names reads replies from the same stream.
     for raw in iter(sys.stdin.buffer.readline, b""):
         parts = raw.decode("utf-8-sig").strip().split("\t")
@@ -490,9 +501,16 @@ def main():
                     add_subtitles(request)
                     say("APPLIED")
                 else:
-                    if model is None:
-                        # This copy of the worker only does corrections, so it holds the careful model.
-                        device, model = ready_model(CAREFUL_MODEL)
+                    # "" means nobody has been asked yet, so nothing large is downloaded without a yes.
+                    choice = request.get("model", "")
+                    name = MODEL if choice == "fast" else CAREFUL_MODEL
+                    if not choice and not installed(name):
+                        say("ASK")
+                        continue
+                    if loaded != name:
+                        model = None  # free the other one first
+                        device, model = ready_model(name)
+                        loaded = name
                     say("STATUS", "Listening again...")
                     try:
                         text, sure = second_try(model, request)
@@ -500,7 +518,7 @@ def main():
                         if device != "cuda":
                             raise
                         traceback.print_exc()
-                        device, model = "cpu", load("cpu", CAREFUL_MODEL)
+                        device, model = "cpu", load("cpu", name)
                         text, sure = second_try(model, request)
                     say("RERUN", json.dumps({"text": text, "sure": sure}))
             except Exception as error:

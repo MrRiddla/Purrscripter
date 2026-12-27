@@ -5,6 +5,7 @@ $script:shakyBelow = 0.5   # matches SHAKY in worker.py
 $script:finishBox = $null
 $script:fixer = $null      # a second copy of worker.py, for rewriting files and second tries
 $script:fixPending = $null
+$script:modelChoice = ''   # "fast" or "careful" once someone has answered the download question
 $script:clip = Join-Path ([IO.Path]::GetTempPath()) "purrscripter-clip-$PID.wav"
 $script:player = New-Object System.Media.SoundPlayer
 
@@ -75,6 +76,19 @@ $script:fixTimer.Add_Tick({
             continue
         }
         $entry = $script:trying
+        if ($kind -eq 'ASK') {
+            $script:fixPending = $null
+            $script:fixTimer.Stop()
+            $choice = Select-Model
+            if ($choice) {
+                $script:modelChoice = $choice
+                Start-SecondTry $entry
+            } else {
+                Set-Note 'No second try. Nothing was downloaded.'
+                Complete-SecondTry
+            }
+            break
+        }
         if ($kind -eq 'RERUN') {
             $result = $text | ConvertFrom-Json
             if (-not $result.text) { Set-Note 'The second try heard no words there.' }
@@ -87,6 +101,43 @@ $script:fixTimer.Add_Tick({
         Complete-SecondTry
     }
 })
+
+function Start-SecondTry($entry) {
+    $script:trying = $entry
+    $script:finishBox.FindName('Save').IsEnabled = $false
+    Set-Note 'Getting ready to listen again...'
+    Send-Fix 'rerun' @{ media = $entry.Media; start = $entry.Start; end = $entry.End; model = $script:modelChoice }
+    $script:fixPending = $script:fixer.StandardOutput.ReadLineAsync()
+    $script:fixTimer.Start()
+}
+
+# Asked once, when "Try again" is first used and the larger model is not on this computer.
+function Select-Model {
+    $body = @'
+<StackPanel Margin="24,20,24,20">
+  <TextBlock Text="Download the larger model?" FontFamily="Century Gothic, Bahnschrift, Segoe UI" FontSize="18" FontWeight="Bold" Foreground="{StaticResource Cream}"/>
+  <TextBlock TextWrapping="Wrap" LineHeight="21" Margin="0,10,0,0" Text="Try again can use a larger, more careful model. It is about 3 GB, downloads once, and is slower to load. Keep the Finish up window open until it is done."/>
+  <TextBlock TextWrapping="Wrap" LineHeight="21" Margin="0,8,0,0" Foreground="{StaticResource Muted}" Text="Or use the fast model you already have, on cleaned-up sound. Nothing to download."/>
+  <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,18,0,0">
+    <Button x:Name="Cancel" Content="Cancel" IsCancel="True" Margin="0,0,10,0"/>
+    <Button x:Name="Fast" Content="Use the fast model" Margin="0,0,10,0"/>
+    <Button x:Name="Get" Content="Download 3 GB" Style="{StaticResource Primary}"/>
+  </StackPanel>
+</StackPanel>
+'@
+    $box = New-Window 'Title="Try again - Purrscripter" Width="480" SizeToContent="Height" ResizeMode="NoResize" WindowStartupLocation="CenterOwner"' $body
+    $box.Icon = $script:icon
+    $box.Add_SourceInitialized({ Set-TitleBar $this })
+    if ($script:finishBox) { $box.Owner = $script:finishBox }
+    $script:modelBox = $box
+    $script:picked = ''
+    $box.FindName('Cancel').Add_Click({ $script:modelBox.Close() })
+    $box.FindName('Fast').Add_Click({ $script:picked = 'fast'; $script:modelBox.Close() })
+    $box.FindName('Get').Add_Click({ $script:picked = 'careful'; $script:modelBox.Close() })
+    [void]$box.ShowDialog()
+    $script:modelBox = $null
+    $script:picked
+}
 
 function Complete-SecondTry {
     $script:fixPending = $null
@@ -234,16 +285,10 @@ function Add-FileCard($review, $panel) {
             $play = New-SmallButton 'Click to hear' $entry
             $play.Add_Click({ $e = $this.Tag; Play-Part $e.Media ($e.Start - 0.3) ($e.End + 0.3) })
             $again = New-SmallButton 'Try again' $entry
-            $again.ToolTip = 'Listen to this line again with the larger model and cleaned-up sound. The first one can take a few minutes while it loads.'
+            $again.ToolTip = 'Listen to this line again with cleaned-up sound. The first one takes longer while the model loads.'
             $again.Add_Click({
                 if ($script:fixPending) { Set-Note 'One second try at a time. Wait for the current one.'; return }
-                $e = $this.Tag
-                $script:trying = $e
-                $script:finishBox.FindName('Save').IsEnabled = $false
-                Set-Note 'Getting ready to listen again...'
-                Send-Fix 'rerun' @{ media = $e.Media; start = $e.Start; end = $e.End }
-                $script:fixPending = $script:fixer.StandardOutput.ReadLineAsync()
-                $script:fixTimer.Start()
+                Start-SecondTry $this.Tag
             })
             foreach ($child in $right, $play, $again) { [void]$tools.Children.Add($child) }
             foreach ($child in $head, $box, $tools) { [void]$section.Body.Children.Add($child) }
