@@ -13,8 +13,21 @@ Purrscripter turns a pile of recordings into timestamped transcripts without bab
 - Marks words Whisper was unsure of so you can check them against the audio
 - Timestamped screen captures from video
 - Runs a list of files, with a checklist before it starts
+- [Lets your AI assistant write that list for you](#let-your-ai-assistant-build-the-list)
 - Resume view for the last five jobs, showing what was missed
 - Renames speakers in a saved transcript dropped onto the window
+
+## Let your AI assistant build the list
+
+Use your favorite desktop AI app (one that can see your files) to make the batch file. Copy this sample prompt:
+
+```text
+Make a batch list for Purrscripter. Find every video and audio file in my Videos folder,
+including subfolders. Save it as video_list.txt on my Desktop: one full path per line,
+copied exactly, nothing else. Don't change the recordings. Show me the list first.
+```
+
+Then drop `video_list.txt` on Purrscripter and check the list before it runs. There are [more prompts below](#batch-lists-with-help-from-an-ai-assistant), including one for chat-only local models.
 
 ## Screenshots
 
