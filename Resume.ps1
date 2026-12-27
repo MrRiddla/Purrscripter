@@ -206,13 +206,13 @@ $script:actions = @{ shots = $false; names = $false; subtitles = $false }
 
 function Switch-Action([string]$name) {
     $script:actions[$name] = -not $script:actions[$name]
-    # Screenshots need an interval, so pick one if none is chosen.
-    if ($name -eq 'shots' -and $script:actions.shots -and $script:jobChoice.SelectedIndex -eq 0) { $script:jobChoice.SelectedIndex = 1 }
     Update-JobButtons
 }
 
 function Update-JobButtons {
-    foreach ($pair in @(@($script:jobShots, 'shots'), @($script:jobNames, 'names'), @($script:jobSubtitles, 'subtitles'))) {
+    $script:actions.shots = $script:jobChoice.SelectedIndex -gt 0
+    $script:jobChoice.Tag = if ($script:actions.shots) { 'on' } else { '' }
+    foreach ($pair in @(@($script:jobNames, 'names'), @($script:jobSubtitles, 'subtitles'))) {
         $on = $script:actions[$pair[1]]
         $pair[0].Background = if ($on) { '#99B87A56' } else { 'Transparent' }
         $pair[0].BorderBrush = if ($on) { '#FCE3B6' } else { '#4A548A' }
@@ -247,7 +247,7 @@ function Start-Missed {
     if (-not $chosen.Count) { $script:status.Text = 'Those recordings are missing or already waiting.'; Show-Tab 'new'; return }
     $before = $script:rows.Count
     Add-Video @($chosen | ForEach-Object { [string]$_.Entry.path })
-    for ($i = $before; $i -lt $script:rows.Count; $i++) { $script:rows[$i].Job = $chosen[0].Job }
+    for ($i = $before; $i -lt $script:rows.Count; $i++) { $script:rows[$i].Job = $chosen[0].Job; $script:rows[$i].Captures = [string]$script:jobChoice.SelectedItem }
     Show-Tab 'new'
     if (-not $script:running) {
         $script:start.RaiseEvent((New-Object Windows.RoutedEventArgs([Windows.Controls.Primitives.ButtonBase]::ClickEvent)))
@@ -276,12 +276,12 @@ function Start-Selected {
     if ($transcribe.Count) {
         $before = $script:rows.Count
         Add-Video @($transcribe | ForEach-Object { [string]$_.Entry.path })
-        for ($i = $before; $i -lt $script:rows.Count; $i++) { $script:rows[$i].Job = $job; $script:rows[$i].WantSrt = $subtitlesToo }
+        for ($i = $before; $i -lt $script:rows.Count; $i++) { $script:rows[$i].Job = $job; $script:rows[$i].WantSrt = $subtitlesToo; $script:rows[$i].Captures = [string]$script:jobChoice.SelectedItem }
     }
     if ($shots.Count) {
         $before = $script:rows.Count
         Add-Video @($shots | ForEach-Object { [string]$_.Entry.path })
-        for ($i = $before; $i -lt $script:rows.Count; $i++) { $script:rows[$i].ShotsOnly = $true }
+        for ($i = $before; $i -lt $script:rows.Count; $i++) { $script:rows[$i].ShotsOnly = $true; $script:rows[$i].Captures = [string]$script:jobChoice.SelectedItem }
     }
     Show-Tab 'new'
     if (-not $script:running) {

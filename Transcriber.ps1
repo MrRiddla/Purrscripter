@@ -174,6 +174,7 @@ $styles = @'
               </ControlTemplate>
             </ToggleButton.Template>
           </ToggleButton>
+          <Border x:Name="Lit" Background="#66B87A56" BorderBrush="#FCE3B6" BorderThickness="1" CornerRadius="14" IsHitTestVisible="False" Visibility="Collapsed"/>
           <ContentPresenter IsHitTestVisible="False" Content="{TemplateBinding SelectionBoxItem}" Margin="12,0,30,0" VerticalAlignment="Center"/>
           <Popup IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Bottom" AllowsTransparency="True" Focusable="False">
             <Border Background="#202854" BorderBrush="#4A548A" BorderThickness="1" CornerRadius="14" Padding="4" Margin="0,4,0,0"
@@ -184,6 +185,7 @@ $styles = @'
         </Grid>
         <ControlTemplate.Triggers>
           <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4"/></Trigger>
+          <Trigger Property="Tag" Value="on"><Setter TargetName="Lit" Property="Visibility" Value="Visible"/></Trigger>
         </ControlTemplate.Triggers>
       </ControlTemplate>
     </Setter.Value>
@@ -442,13 +444,9 @@ $main = @'
         <Button x:Name="RunMissed" DockPanel.Dock="Right" Style="{StaticResource Primary}" Content="Run selected missed" Margin="10,0,0,0"/>
         <Button x:Name="JobSubtitles" DockPanel.Dock="Right" Content="Subtitles" Margin="10,0,0,0"/>
         <Button x:Name="JobNames" DockPanel.Dock="Right" Content="Speaker names" Margin="10,0,0,0"/>
-        <Button x:Name="JobShots" DockPanel.Dock="Right" Content="Screenshots" Margin="10,0,0,0"/>
+        <ComboBox x:Name="JobChoice" DockPanel.Dock="Right" Width="172" Height="36" Margin="10,0,0,0" ToolTip="Screen captures"/>
         <Button x:Name="PickMissed" DockPanel.Dock="Left" Content="Select all missed" HorizontalAlignment="Left"/>
       </DockPanel>
-      <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,12,0,0">
-        <TextBlock Text="Screen captures" VerticalAlignment="Center" Foreground="{StaticResource Muted}" Margin="2,0,10,0"/>
-        <ComboBox x:Name="JobChoice" Width="180"/>
-      </StackPanel>
       <TextBlock x:Name="JobTotals" DockPanel.Dock="Bottom" TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource Muted}" Margin="4,8,0,0"/>
       <Border Style="{StaticResource Card}" Padding="10,8,6,8">
         <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel x:Name="JobFiles"/></ScrollViewer>
@@ -471,7 +469,7 @@ $main = @'
 '@
 
 $window = New-Window 'Title="Purrscripter" Width="1140" Height="700" MinWidth="780" MinHeight="520" AllowDrop="True" WindowStartupLocation="CenterScreen"' $main
-foreach ($name in 'RunList', 'TabStrip', 'TabNew', 'TabResume', 'ResumeView', 'JobTabs', 'JobTitle', 'JobFiles', 'JobChoice', 'JobShots', 'SortBy', 'ByFolder', 'JobSortBy', 'JobByFolder', 'HideDoneBox', 'JobHideDone', 'JobTotals', 'RunMissed', 'JobSubtitles', 'JobNames', 'PickMissed', 'PickView', 'PickFiles', 'PickTotal', 'PickGo', 'PickCancel', 'PickAll', 'PickNone', 'About', 'Mascot', 'Wave', 'Toast', 'ToastMascot', 'ToastTitle', 'ToastText', 'Choice', 'Labels', 'People', 'Paragraphs', 'Subtitles', 'Cues', 'List', 'Empty', 'Bar', 'Start', 'Stop', 'Remove', 'Status') {
+foreach ($name in 'RunList', 'TabStrip', 'TabNew', 'TabResume', 'ResumeView', 'JobTabs', 'JobTitle', 'JobFiles', 'JobChoice', 'SortBy', 'ByFolder', 'JobSortBy', 'JobByFolder', 'HideDoneBox', 'JobHideDone', 'JobTotals', 'RunMissed', 'JobSubtitles', 'JobNames', 'PickMissed', 'PickView', 'PickFiles', 'PickTotal', 'PickGo', 'PickCancel', 'PickAll', 'PickNone', 'About', 'Mascot', 'Wave', 'Toast', 'ToastMascot', 'ToastTitle', 'ToastText', 'Choice', 'Labels', 'People', 'Paragraphs', 'Subtitles', 'Cues', 'List', 'Empty', 'Bar', 'Start', 'Stop', 'Remove', 'Status') {
     Set-Variable -Name $name -Value $window.FindName($name) -Scope Script
 }
 $assets = Join-Path $PSScriptRoot 'assets'
@@ -536,14 +534,10 @@ $modes = [ordered]@{
 }
 foreach ($key in $modes.Keys) { [void]$choice.Items.Add($key) }
 $choice.SelectedIndex = 0
-# The Resume view has the same choice; changing either one changes both.
+# Resume has its own capture choice. Picking an interval there is what turns screen captures on.
 foreach ($key in $modes.Keys) { [void]$jobChoice.Items.Add($key) }
 $jobChoice.SelectedIndex = 0
-$jobChoice.Add_SelectionChanged({
-    $choice.SelectedIndex = $jobChoice.SelectedIndex
-    # Choosing no captures also takes Screenshots out of the picked actions.
-    if ($jobChoice.SelectedIndex -eq 0 -and $script:actions.shots) { Switch-Action 'shots' } else { Update-JobButtons }
-})
+$jobChoice.Add_SelectionChanged({ Update-JobButtons })
 [void]$people.Items.Add('Guess')
 foreach ($n in 1..20) { [void]$people.Items.Add([string]$n) }
 $people.SelectedIndex = 0
@@ -870,7 +864,6 @@ $start.Add_Click({
 })
 # Until Start is pressed, waiting files follow the capture choice.
 $choice.Add_SelectionChanged({
-    $jobChoice.SelectedIndex = $choice.SelectedIndex
     if ($script:running) { return }
     foreach ($row in $script:queue) { if (-not $row.ShotsOnly) { $row.Captures = [string]$choice.SelectedItem } }
 })
@@ -910,7 +903,6 @@ $pickMissed.Add_Click({ Select-Missed })
 $runMissed.Add_Click({ Start-Selected })
 $jobNames.Add_Click({ Switch-Action 'names' })
 $jobSubtitles.Add_Click({ Switch-Action 'subtitles' })
-$jobShots.Add_Click({ Switch-Action 'shots' })
 
 $runList.Add_Click({
     $picker = New-Object Microsoft.Win32.OpenFileDialog
