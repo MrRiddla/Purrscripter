@@ -16,6 +16,28 @@ function Format-Length([double]$seconds) {
     else { '{0} sec' -f $time.Seconds }
 }
 
+# A recording's length in seconds, or nothing when it cannot be told. Remembered while the app is open.
+$script:lengths = @{}
+function Get-Seconds($file) {
+    if (-not $file) { return }
+    # Reading an online-only OneDrive file would download it.
+    if ([int]$file.Attributes -band 0x400000) { return }
+    $key = "$($file.FullName)|$($file.Length)|$($file.LastWriteTimeUtc.Ticks)"
+    if (-not $script:lengths.ContainsKey($key)) {
+        $text = & ffprobe -v error -show_entries format=duration -of csv=p=0 $file.FullName 2>$null
+        $seconds = 0.0
+        $script:lengths[$key] = if ([double]::TryParse([string]$text, [Globalization.NumberStyles]::Float, [Globalization.CultureInfo]::InvariantCulture, [ref]$seconds)) { $seconds }
+    }
+    $script:lengths[$key]
+}
+
+# "12 MB  -  5 min", for the line under a file's name.
+function Get-FileFacts($file) {
+    if (-not $file) { return 'Size unknown' }
+    $seconds = Get-Seconds $file
+    "$(Format-Size $file.Length)  -  $(if ($null -eq $seconds) { 'length unknown' } else { Format-Length $seconds })"
+}
+
 function Update-PickTotal {
     $chosen = @($script:picks | Where-Object { $_.Check.IsChecked })
     $size = 0.0; $length = 0.0; $unknown = 0

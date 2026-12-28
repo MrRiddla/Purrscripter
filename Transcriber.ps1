@@ -28,6 +28,7 @@ namespace Transcriber {
         public bool WantSrt { get; set; }
         public int Added { get; set; }
         public double Bytes { get; set; }
+        public double Seconds { get; set; }
         public string Folder { get; set; }
         public string Details { get; set; }
         public string Captures { get { return captures; } set { captures = value; Changed("Captures"); } }
@@ -620,12 +621,16 @@ function Add-Video([string[]]$paths) {
         $row.Folder = [IO.Path]::GetDirectoryName($path)
         $file = Get-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue
         if ($file) { $row.Bytes = $file.Length }
-        $row.Details = "$(if ($file) { Format-Size $file.Length } else { 'Size unknown' })  -  $($row.Folder)"
+        $row.Seconds = [double](Get-Seconds $file)
+        $row.Details = "$(Get-FileFacts $file)  -  $($row.Folder)"
         $script:unsorted = $true
         $rows.Add($row)
         $script:queue.Enqueue($row)
         if ($script:running) { $script:total++ }
-        else { $status.Text = "$($script:queue.Count) waiting. Press Start." }
+        else {
+            $total = ($script:queue | Measure-Object -Property Seconds -Sum).Sum
+            $status.Text = "$($script:queue.Count) waiting$(if ($total) { ", $(Format-Length $total) of recording" }). Press Start."
+        }
     }
     Update-Controls
 }

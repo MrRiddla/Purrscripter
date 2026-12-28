@@ -92,9 +92,11 @@ function Open-InExplorer([string]$path) {
 
 # The line under the list. Each percentage is out of all the job's files, counting what is on disk now.
 function Get-JobTotals($entries) {
-    $transcripts = 0; $subtitles = 0; $pictures = 0; $fixed = 0; $left = 0
+    $transcripts = 0; $subtitles = 0; $pictures = 0; $fixed = 0; $left = 0; $length = 0.0; $unknown = 0
     foreach ($entry in $entries) {
         if (Test-Shots ([string]$entry.path)) { $pictures++ }
+        $seconds = Get-Seconds (Get-Item -LiteralPath $entry.path -Force -ErrorAction SilentlyContinue)
+        if ($null -eq $seconds) { $unknown++ } else { $length += $seconds }
         if (-not $entry.txt -or -not (Test-Path -LiteralPath $entry.txt)) { continue }
         $transcripts++
         if (Test-Path -LiteralPath (Get-SubtitlePath $entry.txt)) { $subtitles++ }
@@ -108,7 +110,8 @@ function Get-JobTotals($entries) {
     }
     $total = @($entries).Count
     $share = { param($n) if ($total) { "$([int][Math]::Floor(100 * $n / $total))%" } else { '0%' } }
-    "Total files: $total     Transcripts: $(& $share $transcripts)     Subtitles: $(& $share $subtitles)     " +
+    $long = "$(Format-Length $length)$(if ($unknown) { " ($unknown unknown)" })"
+    "Total files: $total     Length: $long     Transcripts: $(& $share $transcripts)     Subtitles: $(& $share $subtitles)     " +
         "Screenshots: $(& $share $pictures)     Errors corrected: $(& $share $fixed)     Errors remain: $(& $share $left)"
 }
 
@@ -169,8 +172,8 @@ function Show-Job([int]$number) {
             }
             $lines = New-Object Windows.Controls.StackPanel
             [void]$lines.Children.Add((New-Text ([IO.Path]::GetFileName([string]$entry.path)) '#F4F6FF'))
-            $size = if (Test-Path -LiteralPath $entry.path) { Format-Size (Get-Item -LiteralPath $entry.path -Force).Length } else { 'Size unknown' }
-            $where = New-Text "$size  -  $([IO.Path]::GetDirectoryName([string]$entry.path))" '#AAB0CC' 12
+            $facts = Get-FileFacts (Get-Item -LiteralPath $entry.path -Force -ErrorAction SilentlyContinue)
+            $where = New-Text "$facts  -  $([IO.Path]::GetDirectoryName([string]$entry.path))" '#AAB0CC' 12
             $where.TextWrapping = 'Wrap'; $where.MaxWidth = 500
             [void]$lines.Children.Add($where)
             $mark = if ($state.Done) { [string][char]0x2714 } else { [string][char]0x25CB }
