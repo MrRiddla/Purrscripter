@@ -143,6 +143,22 @@ Remove-Item models\segmentation.tar.bz2
 powershell -NoProfile -STA -ExecutionPolicy Bypass -File .\Transcriber.ps1
 ```
 
+## Built with
+
+None of these are included in this repository. Setup downloads them, or you install them yourself.
+
+| Component | What it does here | License |
+|---|---|---|
+| [Whisper](https://github.com/openai/whisper) by OpenAI | Speech recognition models | MIT |
+| [faster-whisper](https://github.com/SYSTRAN/faster-whisper) by SYSTRAN | Runs Whisper | MIT |
+| [CTranslate2](https://github.com/OpenNMT/CTranslate2) | Engine under faster-whisper | MIT |
+| [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) | Tells speakers apart | Apache 2.0 |
+| [pyannote segmentation 3.0](https://huggingface.co/pyannote/segmentation-3.0) | Finds where each voice starts and stops | MIT |
+| [WeSpeaker ResNet34](https://github.com/wenet-e2e/wespeaker/blob/master/docs/pretrained.md), trained on VoxCeleb | Matches voices | CC BY 4.0 |
+| [PyAV](https://github.com/PyAV-Org/PyAV) | Reads audio and video | BSD 3-Clause |
+| [NumPy](https://numpy.org/) | Number handling | BSD 3-Clause and others |
+| [FFmpeg](https://ffmpeg.org/) | Screen captures and playback clips | [Its own terms](https://ffmpeg.org/legal.html) |
+
 ## Credits
 
 - Released under the MIT License by Field Notes Advisory - Clark Riddle
