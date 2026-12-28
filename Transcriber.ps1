@@ -697,6 +697,7 @@ $about.Add_Click({ Show-About })
 . (Join-Path $PSScriptRoot 'Rename.ps1')
 . (Join-Path $PSScriptRoot 'Resume.ps1')
 . (Join-Path $PSScriptRoot 'Sort.ps1')
+. (Join-Path $PSScriptRoot 'Report.ps1')
 $script:toReview = New-Object 'System.Collections.Generic.List[object]'
 $script:openLater = @()
 

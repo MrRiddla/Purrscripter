@@ -146,6 +146,14 @@ function Show-Job([int]$number) {
 
     # Re-sorting keeps the ticks.
     $ticked = @($script:jobChecks | Where-Object { $_.Check.IsChecked } | ForEach-Object { "$($_.Job)|$($_.Entry.path)" })
+    if ($jobs.Count) {
+        $back = New-SmallButton 'Circle back' $jobs[$number]
+        $back.Margin = '8,0,0,8'
+        $back.ToolTip = 'A plain-text report of this job to paste to an AI assistant'
+        $back.Add_Click({ Show-Report (Get-JobReport (Read-Job $this.Tag)) })
+        [void]$strip.Children.Add($back)
+    }
+
     $panel = $script:jobFiles
     $panel.Children.Clear()
     $script:jobChecks = @()

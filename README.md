@@ -18,6 +18,7 @@ Purrscripter turns a pile of recordings into timestamped transcripts without bab
 - Sorts by order added, name or size, can group by folder, and can hide finished files
 - [Lets your AI assistant write that list for you](#let-your-ai-assistant-build-the-list)
 - Resume view for the last five jobs, showing what was missed
+- "Circle back": a plain-text report of a job to paste to your AI assistant, showing which files got what and where they are
 - Renames speakers in a saved transcript dropped onto the window
 
 ## Let your AI assistant build the list
