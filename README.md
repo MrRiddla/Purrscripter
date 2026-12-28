@@ -114,7 +114,17 @@ Save the reply as a `.txt` file. If you want every file, you don't need an assis
 
 The app shows the checklist before anything runs, so check it there. An assistant that runs online will see your file names.
 
-## Setup
+## Install
+
+Download [Purrscripter-Setup.exe](https://github.com/MrRiddla/Purrscripter/releases/latest) from the latest release and run it. It works on Windows 10 or 11.
+
+The installer adds the app for your user account, with a Start menu entry and an optional desktop icon. A setup window then installs anything missing: Python and FFmpeg (through winget), the speech libraries and the speaker models. It needs an internet connection and can take several minutes.
+
+The installer is not code-signed, so Windows may say it protected your PC. Choose **More info**, then **Run anyway**.
+
+To build the installer yourself, install [Inno Setup 6](https://jrsoftware.org/isinfo.php) and compile `installer\Purrscripter.iss`.
+
+## Manual setup
 
 You need Windows 10 or 11, Python 3, and [ffmpeg](https://ffmpeg.org/) on your PATH. It was built with Python 3.14.
 

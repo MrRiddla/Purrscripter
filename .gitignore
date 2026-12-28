@@ -18,3 +18,4 @@ __pycache__/
 # Source artwork, not needed to run the app.
 assets/brand-sheet.webp
 assets/icon-source.webp
+installer/Output/
