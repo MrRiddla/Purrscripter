@@ -66,6 +66,7 @@ function Show-Rename([string]$txt) {
 <DockPanel Margin="20">
   <StackPanel DockPanel.Dock="Top" Margin="0,0,0,12">
     <TextBlock Text="Rename speakers" FontFamily="Century Gothic, Bahnschrift, Segoe UI" FontSize="20" FontWeight="Bold" Foreground="{StaticResource Cream}"/>
+    <StackPanel x:Name="Recording"/>
     <TextBlock x:Name="Note" TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource Muted}" Margin="0,4,0,0"/>
   </StackPanel>
   <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
@@ -83,6 +84,11 @@ function Show-Rename([string]$txt) {
     $box.FindName('Note').Text = "$([IO.Path]::GetFileName($txt)). Leave a box empty to keep that name. A copy of the old file is kept." +
         $(if (-not $media) { ' The recording was not found, so there is no Play button.' })
     $script:renameBox = $box
+    if ($media) {
+        $title = New-FileLink 'Recording: ' ([IO.Path]::GetFileName($media)) $media 13.5
+        $title.Margin = '0,6,0,0'
+        [void]$box.FindName('Recording').Children.Add($title)
+    }
     $script:renaming = $txt
     $script:renameFields = @{}
     foreach ($group in ($found | Group-Object { $_.Groups[4].Value })) {
@@ -106,10 +112,20 @@ function Show-Rename([string]$txt) {
         }
         $said = $best.Groups[5].Value
         if ($said.Length -gt 140) { $said = $said.Substring(0, 140) + '...' }
-        $sample = New-Text "`"$said`"" '#AAB0CC' 12.5
+        $seconds = { param($m) [int]$m.Groups[1].Value * 3600 + [int]$m.Groups[2].Value * 60 + [int]$m.Groups[3].Value }
+        $sample = New-Text "$(Get-Clock (& $seconds $best))  `"$said`"" '#AAB0CC' 12.5
         $sample.Margin = '130,4,0,0'
         [void]$box.FindName('Voices').Children.Add($row)
         [void]$box.FindName('Voices').Children.Add($sample)
+        # A turn starts where the line before belongs to someone else.
+        $turns = @(); $previous = $null
+        foreach ($line in $found) {
+            if ($line.Groups[4].Value -ceq $group.Name -and $previous -cne $group.Name) { $turns += & $seconds $line }
+            $previous = $line.Groups[4].Value
+        }
+        $times = New-Text (Get-TurnTimes $turns) '#FCE3B6' 12
+        $times.Margin = '130,2,0,0'
+        [void]$box.FindName('Voices').Children.Add($times)
         $script:renameFields[$group.Name] = $field
     }
     $box.FindName('Save').Add_Click({ Save-Names })

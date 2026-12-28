@@ -195,6 +195,27 @@ function Get-Clock([double]$seconds) {
     if ($time.TotalHours -ge 1) { $time.ToString('h\:mm\:ss') } else { $time.ToString('m\:ss') }
 }
 
+# A heading whose file name is a link that shows the recording in Explorer.
+function New-FileLink([string]$lead, [string]$name, [string]$media, [double]$size) {
+    $block = New-Text '' '#F4F6FF' $size
+    [void]$block.Inlines.Add((New-Object Windows.Documents.Run $lead))
+    $link = New-Object Windows.Documents.Hyperlink (New-Object Windows.Documents.Run $name)
+    $link.Foreground = '#F39A8B'
+    $link.Tag = $media
+    $link.ToolTip = "Show in Explorer: $media"
+    $link.Add_Click({ Open-InExplorer $this.Tag })
+    [void]$block.Inlines.Add($link)
+    $block
+}
+
+# Where a voice starts talking, so it can be found in the video. Long lists are cut short.
+function Get-TurnTimes($times) {
+    $all = @($times)
+    $shown = @($all | Select-Object -First 6 | ForEach-Object { Get-Clock $_ }) -join ',  '
+    if ($all.Count -gt 6) { $shown += "  and $($all.Count - 6) more" }
+    "Talks at: $shown"
+}
+
 # What one finished file still needs from the person, or nothing.
 function Read-Review([string]$path) {
     $data = Get-Content -LiteralPath $path -Raw -Encoding UTF8 | ConvertFrom-Json
@@ -217,7 +238,7 @@ function Add-FileCard($review, $panel) {
     $card.Margin = '0,0,8,14'
     $stack = New-Object Windows.Controls.StackPanel
     $card.Child = $stack
-    $name = New-Text "File: $($data.file)" '#F4F6FF' 17
+    $name = New-FileLink 'File: ' $data.file $data.media 17
     $name.FontWeight = 'Bold'
     [void]$stack.Children.Add($name)
     $rule = New-Object Windows.Controls.Border
@@ -248,11 +269,19 @@ function Add-FileCard($review, $panel) {
             foreach ($child in $label, $field, $play) { [void]$row.Children.Add($child) }
             $said = [string]$best.text
             if ($said.Length -gt 140) { $said = $said.Substring(0, 140) + '...' }
-            $sample = New-Text "`"$said`"" '#AAB0CC' 12.5
+            $sample = New-Text "$(Get-Clock $best.start)  `"$said`"" '#AAB0CC' 12.5
             $sample.FontFamily = 'Cascadia Mono, Consolas'
             $sample.Margin = '130,4,0,0'
             [void]$section.Body.Children.Add($row)
             [void]$section.Body.Children.Add($sample)
+            $turns = @(); $previous = $null
+            foreach ($line in $data.lines) {
+                if ($line.number -eq $number -and $previous -ne $number) { $turns += [double]$line.start }
+                $previous = $line.number
+            }
+            $times = New-Text (Get-TurnTimes $turns) '#FCE3B6' 12
+            $times.Margin = '130,2,0,0'
+            [void]$section.Body.Children.Add($times)
             $state.Names["$number"] = $field
         }
         [void]$stack.Children.Add($section.Frame)
