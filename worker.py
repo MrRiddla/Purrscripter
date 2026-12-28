@@ -30,7 +30,15 @@ for base in site.getsitepackages() + [site.getusersitepackages()]:
         os.add_dll_directory(str(folder))
 
 
+# The stretch of the current file's bar that progress is mapped onto. When transcribing follows
+# screen captures, the captures get the first tenth and the rest gets what is left.
+progress_span = (0, 100)
+
+
 def say(kind, text=""):
+    if kind == "PROGRESS":
+        low, high = progress_span
+        text = low + int(int(text) * (high - low) / 100)
     # Only line breaks are removed: paths may hold double spaces.
     out.write(f"{kind}|{' '.join(str(text).splitlines())}\n")
 
@@ -385,16 +393,28 @@ def media_info(video):
         return picture, bool(container.streams.audio)
 
 
-def ffmpeg(folder, *args):
+def ffmpeg(folder, *args, report=None):
+    """report is (video length in seconds, highest percent) to send progress while it runs."""
+    import tempfile
+
     # Output names are relative to the folder: ffmpeg would read a % in a full path as a number pattern.
-    done = subprocess.run(
-        ["ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin", *map(str, args)],
-        cwd=folder,
-        capture_output=True,
-        creationflags=subprocess.CREATE_NO_WINDOW,
-    )
-    if done.returncode:
-        raise RuntimeError(done.stderr.decode("utf-8", "replace")[-400:])
+    # Errors go to a file so a full pipe cannot stall ffmpeg while its progress is being read.
+    with tempfile.TemporaryFile() as errors:
+        running = subprocess.Popen(
+            ["ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin", "-progress", "pipe:1", "-nostats",
+             *map(str, args)],
+            cwd=folder,
+            stdout=subprocess.PIPE,
+            stderr=errors,
+            creationflags=subprocess.CREATE_NO_WINDOW,
+        )
+        for line in running.stdout:
+            key, _, value = line.decode("ascii", "replace").strip().partition("=")
+            if report and report[0] and key == "out_time_us" and value.isdigit():
+                say("PROGRESS", min(report[1], int(int(value) / 1_000_000 * report[1] / report[0])))
+        if running.wait():
+            errors.seek(0)
+            raise RuntimeError(errors.read().decode("utf-8", "replace")[-400:])
 
 
 def stamp(ms):
@@ -420,6 +440,13 @@ def time_stamp(offset=0):
     )
 
 
+def length_of(video):
+    import av
+
+    with av.open(str(video)) as container:
+        return (container.duration or 0) / av.time_base
+
+
 def capture(video, mode):
     """mode is "ends" or a number of seconds. Returns the folder of pictures."""
     number = 1
@@ -430,6 +457,7 @@ def capture(video, mode):
             break
         number += 1
     folder.mkdir(parents=True)
+    say("PROGRESS", 0)
     video = video.resolve()
     quality = ("-q:v", "2")
 
@@ -438,6 +466,7 @@ def capture(video, mode):
             folder, "-i", video, "-map", "0:V:0", "-vf", f"setpts=PTS-STARTPTS,{time_stamp()}",
             "-frames:v", "1", "-update", "1", *quality, "first.jpg",
         )
+        say("PROGRESS", 50)
         # -copyts keeps the video's own clock, so the last picture shows its real position.
         last = ("-map", "0:V:0", "-vf", time_stamp(-start_time(video)), "-update", "1", *quality, "last.jpg")
         ffmpeg(folder, "-copyts", "-sseof", "-3", "-i", video, *last)
@@ -452,6 +481,7 @@ def capture(video, mode):
             "-vf", f"setpts=PTS-STARTPTS,select='{pick}',{time_stamp()},settb=1/1000",
             "-fps_mode", "passthrough", "-enc_time_base", "1/1000", "-frame_pts", "1",
             *quality, "ms%d.jpg",
+            report=(length_of(video), 99),
         )
         for picture in list(folder.glob("ms*.jpg")):
             picture.rename(folder / f"{stamp(int(picture.stem[2:]))}.jpg")
@@ -533,9 +563,17 @@ def main():
         try:
             picture, sound = media_info(video)
             captures = None
+            global progress_span
+            progress_span = (0, 100)
             if mode != "none" and picture:
                 say("STATUS", f"Taking screen captures: {video.name}")
+                # When transcribing follows, the captures are the first tenth of the bar.
+                if sound and "shots" not in wanted:
+                    progress_span = (0, 10)
                 captures = capture(video, mode)
+                if progress_span[1] == 10:
+                    say("PROGRESS", 100)
+                    progress_span = (10, 100)
             if "shots" in wanted:  # pictures only, asked for from the Resume view
                 if captures:
                     say("DONE", captures)
