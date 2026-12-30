@@ -34,7 +34,7 @@ function Set-JobFile([string]$job, [string]$path, [string]$status, [string]$txt,
 
 # Files waiting at Start that did not come from a list become one job.
 function Start-Job-Record {
-    $loose = @($script:queue | Where-Object { -not $_.Job -and -not $_.ShotsOnly } | Sort-Object Added)
+    $loose = @($script:queue | Where-Object { -not $_.Job -and -not $_.ShotsOnly -and -not $_.IsDocument } | Sort-Object Added)
     $script:runJob = $null
     if (-not $loose.Count) { return }
     $title = if ($loose.Count -eq 1) { $loose[0].Name } else { "$($loose.Count) files" }
@@ -46,7 +46,7 @@ function Get-RecentJobs {
     # A job whose files were all removed does not take one of the five places.
     @(Get-ChildItem -LiteralPath $script:jobFolder -Filter *.json -ErrorAction SilentlyContinue |
         Sort-Object Name -Descending | Select-Object -ExpandProperty FullName |
-        Where-Object { @(Get-JobFiles (Read-Job $_)).Count } | Select-Object -First 5)
+        Where-Object { $data = Read-Job $_; ($data.type -eq 'documents') -eq ($script:historyKind -eq 'documents') -and @(Get-JobFiles $data).Count } | Select-Object -First 5)
 }
 
 # Removed files are left out of Resume; files only switched off stay, as missed.
@@ -126,6 +126,8 @@ function Test-Shots([string]$video) {
 }
 
 function Show-Job([int]$number) {
+    $docs = $script:historyKind -eq 'documents'
+    Set-HistoryButtons $docs
     $jobs = @(Get-RecentJobs)
     $script:shownJob = $number
     $strip = $script:jobTabs
@@ -150,9 +152,11 @@ function Show-Job([int]$number) {
         $back = New-SmallButton 'Circle back' $jobs[$number]
         $back.Margin = '8,0,0,8'
         $back.ToolTip = 'A plain-text report of this job to paste to an AI assistant'
-        $back.Add_Click({ Show-Report (Get-JobReport (Read-Job $this.Tag)) })
+        $back.Add_Click({ if ($script:historyKind -eq 'documents') { Show-DocCircle $this.Tag } else { Show-Report (Get-JobReport (Read-Job $this.Tag)) } })
+        if ($docs) { $back.ToolTip = 'Pictures and a prompt for your own AI assistant, and a place to paste its reply' }
         [void]$strip.Children.Add($back)
     }
+    if ($docs) { Show-DocJob $jobs $number; return }
 
     $panel = $script:jobFiles
     $panel.Children.Clear()

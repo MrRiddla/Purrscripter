@@ -373,7 +373,7 @@ function Show-Finish([string[]]$paths) {
     $body = @'
 <DockPanel Margin="20">
   <DockPanel DockPanel.Dock="Top" Margin="0,0,0,14">
-    <Image x:Name="Art" DockPanel.Dock="Left" Width="72" Height="72" Margin="0,0,16,0" RenderOptions.BitmapScalingMode="HighQuality"/>
+    <Image x:Name="Art" DockPanel.Dock="Left" Width="96" Height="96" Margin="0,0,16,0" RenderOptions.BitmapScalingMode="HighQuality"/>
     <StackPanel VerticalAlignment="Center">
       <TextBlock Text="Finish up" FontFamily="Century Gothic, Bahnschrift, Segoe UI" FontSize="20" FontWeight="Bold" Foreground="{StaticResource Cream}"/>
       <TextBlock x:Name="Count" Margin="0,3,0,0"/>
@@ -392,7 +392,7 @@ function Show-Finish([string[]]$paths) {
     $box.Icon = $script:icon
     $box.Add_SourceInitialized({ Set-TitleBar $this })
     if ($window.IsVisible) { $box.Owner = $window }
-    $box.FindName('Art').Source = Get-Picture 'review.png'
+    $box.FindName('Art').Source = Get-Picture 'purr-mascot.png'
     $script:finishBox = $box
     $script:cards = @()
     foreach ($review in $reviews) { Add-FileCard $review $box.FindName('Files') }

@@ -16,15 +16,23 @@ namespace Transcriber {
         public string Status { get { return status; } set { status = value; Changed("Status"); Move(value); } }
         // How full this file's bar is, in pixels out of 126. "Stopped" keeps the point it reached.
         public double Fill { get; private set; }
+        // Being worked on right now, and being gone over a second time. Both change how the bar looks.
+        public bool Busy { get; private set; }
+        public bool Again { get; private set; }
         void Move(string value) {
+            Again = value.StartsWith("Re-reading");
+            Busy = Again || value == "Starting" || value == "Checking" || value.StartsWith("Reading") || value.EndsWith("%");
+            Changed("Busy"); Changed("Again");
             double percent;
             if (value == "Done" || value == "Failed") percent = 100;
             else if (value == "Waiting" || value == "Starting") percent = 0;
-            else if (!value.EndsWith("%") || !double.TryParse(value.TrimEnd('%'), out percent)) return;
+            else if (!value.EndsWith("%") || !double.TryParse(value.TrimEnd('%').Substring(value.LastIndexOf(' ') + 1), out percent)) return;
             Fill = System.Math.Max(0, System.Math.Min(100, percent)) * 1.26;
             Changed("Fill");
         }
         public bool ShotsOnly { get; set; }
+        public bool IsDocument { get; set; }
+        public int Drop { get; set; }          // files dropped together share a number
         public bool WantSrt { get; set; }
         public int Added { get; set; }
         public double Bytes { get; set; }
@@ -242,6 +250,9 @@ $main = @'
   </DockPanel>
 
   <Border Grid.Row="1" Style="{StaticResource Card}" Padding="16,12,16,4" Margin="0,0,0,14">
+    <StackPanel>
+    <DockPanel>
+    <Image x:Name="VideoIcon" DockPanel.Dock="Left" Width="34" Height="34" Margin="0,0,14,8" VerticalAlignment="Top" RenderOptions.BitmapScalingMode="HighQuality" ToolTip="Videos and audio recordings"/>
     <WrapPanel>
       <StackPanel Orientation="Horizontal" Margin="0,0,20,8">
         <TextBlock Text="Screen captures" VerticalAlignment="Center" Foreground="{StaticResource Muted}" Margin="0,0,10,0"/>
@@ -262,6 +273,26 @@ $main = @'
         <CheckBox x:Name="HideDoneBox" Content="Filter Done" Height="34" ToolTip="Hide finished files. Nothing is removed."/>
       </StackPanel>
     </WrapPanel>
+    </DockPanel>
+    <Border BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Margin="0,2,0,8"/>
+    <DockPanel>
+      <Image x:Name="DocIcon" DockPanel.Dock="Left" Width="34" Height="34" Margin="0,0,14,8" VerticalAlignment="Top" RenderOptions.BitmapScalingMode="HighQuality" ToolTip="PDFs and pictures of documents"/>
+      <WrapPanel>
+        <CheckBox x:Name="DocClean" Content="Clean up" IsChecked="True" Height="34" Margin="0,0,20,8" ToolTip="White paper, no shadows, ink kept"/>
+        <CheckBox x:Name="DocDeskew" Content="Deskew" IsChecked="True" Height="34" Margin="0,0,20,8" ToolTip="Straighten crooked pages and flatten curled ones in photos"/>
+        <CheckBox x:Name="DocJoin" Content="Join photos" IsChecked="True" Height="34" Margin="0,0,20,8" ToolTip="Pictures dropped in together become one PDF. Split it later from Resume, Documents."/>
+        <CheckBox x:Name="DocMarkdown" Content="Markdown" Height="34" Margin="0,0,20,8" ToolTip="A text copy to give an AI assistant, made beside the PDF"/>
+        <CheckBox x:Name="DocJson" Content="JSON" Height="34" Margin="0,0,20,8" ToolTip="Every line with its score and place on the page"/>
+        <StackPanel Orientation="Horizontal" Margin="0,0,20,8">
+          <TextBlock Text="Name starts with" VerticalAlignment="Center" Foreground="{StaticResource Muted}" Margin="0,0,8,0"/>
+          <TextBox x:Name="DocPrefix" Width="112" Height="34" ToolTip="The run date, until you type something else. What you type stays until Purrscripter closes."/>
+        </StackPanel>
+        <CheckBox x:Name="DocUnderscores" Content="Underscore names" Height="34" Margin="0,0,20,8"/>
+        <CheckBox x:Name="DocReplace" Content="Replace earlier output" Height="34" Margin="0,0,20,8" ToolTip="On: the earlier files go to the Recycle Bin. Off: the new ones get _2."/>
+        <CheckBox x:Name="DocLog" Content="Log" Height="34" Margin="0,0,0,8" ToolTip="Keeps scores and corrections on this computer. Copy it for Claude from Resume, Documents."/>
+      </WrapPanel>
+    </DockPanel>
+    </StackPanel>
   </Border>
 
   <Border Grid.Row="2" Style="{StaticResource Card}" Padding="6">
@@ -325,8 +356,22 @@ $main = @'
                     <Border x:Name="Track" Background="#1FF4F6FF" CornerRadius="10"/>
                     <Border x:Name="Pill" Background="#99F39A8B" CornerRadius="10" HorizontalAlignment="Left" Width="{Binding Fill}"/>
                     <TextBlock x:Name="Word" Text="{Binding Status}" Foreground="#F4F6FF" FontSize="12.5" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    <Image x:Name="Warn" Source="{DynamicResource WarnIcon}" Width="18" Height="18" Margin="4,0,0,0" HorizontalAlignment="Left" Visibility="Collapsed" RenderOptions.BitmapScalingMode="HighQuality"/>
                   </Grid>
                   <DataTemplate.Triggers>
+                    <DataTrigger Binding="{Binding Busy}" Value="True">
+                      <DataTrigger.EnterActions>
+                        <BeginStoryboard x:Name="Pulse">
+                          <Storyboard>
+                            <DoubleAnimation Storyboard.TargetName="Word" Storyboard.TargetProperty="Opacity" From="1" To="0.35" Duration="0:0:0.8" AutoReverse="True" RepeatBehavior="Forever"/>
+                          </Storyboard>
+                        </BeginStoryboard>
+                      </DataTrigger.EnterActions>
+                      <DataTrigger.ExitActions><StopStoryboard BeginStoryboardName="Pulse"/></DataTrigger.ExitActions>
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding Again}" Value="True">
+                      <Setter TargetName="Pill" Property="Background" Value="#B3D9962B"/><Setter TargetName="Track" Property="Background" Value="#59F2C14E"/>
+                    </DataTrigger>
                     <DataTrigger Binding="{Binding Status}" Value="Waiting">
                       <Setter TargetName="Word" Property="Foreground" Value="#AAB0CC"/>
                     </DataTrigger>
@@ -334,7 +379,7 @@ $main = @'
                       <Setter TargetName="Pill" Property="Background" Value="#4D6FE0C8"/><Setter TargetName="Word" Property="Foreground" Value="#8BE9D6"/>
                     </DataTrigger>
                     <DataTrigger Binding="{Binding Status}" Value="Failed">
-                      <Setter TargetName="Pill" Property="Background" Value="#33FF6B6B"/><Setter TargetName="Word" Property="Foreground" Value="#FFB4B4"/>
+                      <Setter TargetName="Warn" Property="Visibility" Value="Visible"/><Setter TargetName="Pill" Property="Background" Value="#33FF6B6B"/><Setter TargetName="Word" Property="Foreground" Value="#FFB4B4"/>
                     </DataTrigger>
                     <DataTrigger Binding="{Binding Status}" Value="Stopped">
                       <Setter TargetName="Pill" Property="Background" Value="#40B87A56"/><Setter TargetName="Word" Property="Foreground" Value="#E7B894"/>
@@ -343,7 +388,7 @@ $main = @'
                 </DataTemplate>
               </GridViewColumn.CellTemplate>
             </GridViewColumn>
-            <GridViewColumn Header="SCREEN CAPTURES" Width="180">
+            <GridViewColumn Header="OPTIONS" Width="180">
               <GridViewColumn.CellTemplate>
                 <DataTemplate><TextBlock Text="{Binding Captures}" Foreground="#AAB0CC"/></DataTemplate>
               </GridViewColumn.CellTemplate>
@@ -356,7 +401,7 @@ $main = @'
         <Rectangle Stroke="#99B87A56" StrokeThickness="2" StrokeDashArray="5,4" RadiusX="16" RadiusY="16" Fill="#14B87A56"/>
         <DockPanel Margin="16">
           <TextBlock DockPanel.Dock="Bottom" HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center" FontSize="15"
-                     Foreground="{StaticResource Cream}" Text="Drop MP4, MOV, MKV, MP3, WAV, M4A or a .txt list here"/>
+                     Foreground="{StaticResource Cream}" Text="Drop videos, recordings, PDFs, photos of documents or a .txt list here"/>
           <Image x:Name="Mascot" Margin="0,0,0,10" MaxHeight="250" RenderOptions.BitmapScalingMode="HighQuality"/>
         </DockPanel>
       </Grid>
@@ -445,9 +490,18 @@ $main = @'
           <CheckBox x:Name="JobByFolder" Content="Group by folder" Height="34" Margin="0,0,14,0"/>
           <CheckBox x:Name="JobHideDone" Content="Filter Done" Height="34" ToolTip="Hide finished files. Nothing is removed."/>
         </StackPanel>
+        <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Margin="0,0,14,0">
+          <Button x:Name="HistoryVideos" Content="Videos" Margin="0,0,6,0"/>
+          <Button x:Name="HistoryDocs" Content="Documents"/>
+        </StackPanel>
         <TextBlock x:Name="JobTitle" TextWrapping="Wrap" VerticalAlignment="Center" Foreground="{StaticResource Cream}" Margin="2,0,0,0"/>
       </DockPanel>
-      <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+      <DockPanel x:Name="DocActions" DockPanel.Dock="Bottom" Margin="0,12,0,0" Visibility="Collapsed">
+        <Button x:Name="DocVerifyAll" DockPanel.Dock="Right" Style="{StaticResource Primary}" Content="Verify" Margin="10,0,0,0"/>
+        <Button x:Name="DocRunMissed" DockPanel.Dock="Right" Content="Run missed" Margin="10,0,0,0"/>
+        <Button x:Name="DocCopyLog" DockPanel.Dock="Left" Content="Copy log for Claude" HorizontalAlignment="Left" ToolTip="Scores and corrections only. No file names and no document text."/>
+      </DockPanel>
+      <DockPanel x:Name="VideoActions" DockPanel.Dock="Bottom" Margin="0,12,0,0">
         <Button x:Name="RunMissed" DockPanel.Dock="Right" Style="{StaticResource Primary}" Content="Run selected missed" Margin="10,0,0,0"/>
         <Button x:Name="JobSubtitles" DockPanel.Dock="Right" Content="Subtitles" Margin="10,0,0,0"/>
         <Button x:Name="JobNames" DockPanel.Dock="Right" Content="Speaker names" Margin="10,0,0,0"/>
@@ -476,14 +530,18 @@ $main = @'
 '@
 
 $window = New-Window 'Title="Purrscripter" Width="1140" Height="700" MinWidth="780" MinHeight="520" AllowDrop="True" WindowStartupLocation="CenterScreen"' $main
-foreach ($name in 'RunList', 'TabStrip', 'TabNew', 'TabResume', 'ResumeView', 'JobTabs', 'JobTitle', 'JobFiles', 'JobChoice', 'SortBy', 'ByFolder', 'JobSortBy', 'JobByFolder', 'HideDoneBox', 'JobHideDone', 'JobTotals', 'RunMissed', 'JobSubtitles', 'JobNames', 'PickMissed', 'PickView', 'PickFiles', 'PickTotal', 'PickGo', 'PickCancel', 'PickAll', 'PickNone', 'About', 'Mascot', 'Wave', 'Toast', 'ToastMascot', 'ToastTitle', 'ToastText', 'Choice', 'Labels', 'People', 'Paragraphs', 'Subtitles', 'Cues', 'List', 'Empty', 'Bar', 'Start', 'Stop', 'Remove', 'Status') {
+foreach ($name in 'VideoIcon', 'DocIcon', 'DocClean', 'DocDeskew', 'DocJoin', 'DocMarkdown', 'DocJson', 'DocPrefix', 'DocUnderscores', 'DocReplace', 'DocLog', 'HistoryVideos', 'HistoryDocs', 'DocActions', 'VideoActions', 'DocVerifyAll', 'DocRunMissed', 'DocCopyLog', 'RunList', 'TabStrip', 'TabNew', 'TabResume', 'ResumeView', 'JobTabs', 'JobTitle', 'JobFiles', 'JobChoice', 'SortBy', 'ByFolder', 'JobSortBy', 'JobByFolder', 'HideDoneBox', 'JobHideDone', 'JobTotals', 'RunMissed', 'JobSubtitles', 'JobNames', 'PickMissed', 'PickView', 'PickFiles', 'PickTotal', 'PickGo', 'PickCancel', 'PickAll', 'PickNone', 'About', 'Mascot', 'Wave', 'Toast', 'ToastMascot', 'ToastTitle', 'ToastText', 'Choice', 'Labels', 'People', 'Paragraphs', 'Subtitles', 'Cues', 'List', 'Empty', 'Bar', 'Start', 'Stop', 'Remove', 'Status') {
     Set-Variable -Name $name -Value $window.FindName($name) -Scope Script
 }
 $assets = Join-Path $PSScriptRoot 'assets'
 function Get-Picture([string]$file) { New-Object Windows.Media.Imaging.BitmapImage([uri](Join-Path $assets $file)) }
 $about.Tag = Get-Picture 'icon.png'
-$mascot.Source = Get-Picture 'mascot.png'
+$mascot.Source = Get-Picture 'purr-mascot.png'
 $toastMascot.Source = $mascot.Source
+$docIcon.Source = Get-Picture 'document-icon.png'
+$videoIcon.Source = Get-Picture 'video-icon.png'
+$script:warnIcon = Get-Picture 'warning-icon.png'
+$window.Resources['WarnIcon'] = $script:warnIcon.PSObject.BaseObject      # the list cannot use PowerShell's wrapper
 $script:icon = [Windows.Media.Imaging.BitmapFrame]::Create([uri](Join-Path $assets 'purrscripter.ico'))
 $window.Icon = $script:icon
 $script:chime = New-Object System.Media.SoundPlayer (Join-Path $assets 'chime.wav')
@@ -514,7 +572,8 @@ $window.Add_SourceInitialized({ Set-TitleBar $window })
 function Show-Finished {
     $good = $script:finished - $script:failed
     $toastTitle.Text = if ($script:failed) { 'Finished with problems' } else { 'All done' }
-    $toastText.Text = "$good transcribed" + $(if ($script:failed) { ", $($script:failed) failed" })
+    $toastText.Text = "$good $(if ($script:docsInRun) { 'finished' } else { 'transcribed' })" + $(if ($script:failed) { ", $($script:failed) failed" })
+    $toastMascot.Source = if ($script:failed) { $script:warnIcon } else { $mascot.Source }
     $toast.Visibility = 'Visible'
     $toastTimer.Stop(); $toastTimer.Start()
     $script:chime.Play()
@@ -584,7 +643,7 @@ function Add-Video([string[]]$paths) {
     foreach ($path in $paths) {
         if (Test-Path -LiteralPath $path -PathType Container) {
             Add-Video @(Get-ChildItem -LiteralPath $path -File |
-                Where-Object { $extensions -contains $_.Extension.ToLower() } |
+                Where-Object { ($extensions + $docExtensions) -contains $_.Extension.ToLower() } |
                 ForEach-Object FullName)
             continue
         }
@@ -607,8 +666,9 @@ function Add-Video([string[]]$paths) {
             }
             continue
         }
+        if ($docExtensions -contains [IO.Path]::GetExtension($path).ToLower()) { Add-Document $path; continue }
         if ($extensions -notcontains [IO.Path]::GetExtension($path).ToLower()) {
-            $status.Text = "Skipped (not a video or audio file): $path"
+            $status.Text = "Skipped (not a video, audio file or document): $path"
             continue
         }
         $row = New-Object Transcriber.Row
@@ -627,12 +687,14 @@ function Add-Video([string[]]$paths) {
         $rows.Add($row)
         $script:queue.Enqueue($row)
         if ($script:running) { $script:total++ }
-        else {
-            $total = ($script:queue | Measure-Object -Property Seconds -Sum).Sum
-            $status.Text = "$($script:queue.Count) waiting$(if ($total) { ", $(Format-Length $total) of recording" }). Press Start."
-        }
+        else { Show-Waiting }
     }
     Update-Controls
+}
+
+function Show-Waiting {
+    $total = ($script:queue | Measure-Object -Property Seconds -Sum).Sum
+    $status.Text = "$($script:queue.Count) waiting$(if ($total) { ", $(Format-Length $total) of recording" }). Press Start."
 }
 
 # Takes the selected rows off the list. Files on disk are not touched.
@@ -646,7 +708,7 @@ function Remove-Selected {
     }
     $script:queue = $keep
     foreach ($row in $chosen) {
-        if ($row -eq $script:current) { $status.Text = 'Press Stop before removing the file being transcribed.' }
+        if ($row -eq $script:current -or $script:docRows -contains $row) { $status.Text = 'Press Stop before removing a file being worked on.' }
         else {
             [void]$rows.Remove($row)
             if ($row.Status -ne 'Done') { Set-JobFile $row.Job $row.FilePath 'removed' }
@@ -661,6 +723,7 @@ function Show-About {
     $body = @'
 <StackPanel Margin="28,18,28,22">
   <Image x:Name="Cat" Height="190" RenderOptions.BitmapScalingMode="HighQuality"/>
+  <TextBlock HorizontalAlignment="Center" FontStyle="Italic" Foreground="{StaticResource Cream}" Margin="0,8,0,0" Text="&quot;r54444444444444&quot; - Marley the Cat"/>
   <TextBlock Text="Purrscripter" FontFamily="Century Gothic, Bahnschrift, Segoe UI" FontSize="24" FontWeight="Bold" Foreground="{StaticResource Cream}" HorizontalAlignment="Center" Margin="0,10,0,12"/>
   <TextBlock TextWrapping="Wrap" TextAlignment="Center" LineHeight="22" Text="Released under the MIT License&#x0a;by Field Notes Advisory - Clark Riddle."/>
   <TextBlock TextWrapping="Wrap" TextAlignment="Center" LineHeight="22" Margin="0,6,0,0" Foreground="{StaticResource Muted}" Text="Vibe coded with Claude Code. Designed by Gemini."/>
@@ -679,7 +742,7 @@ function Show-About {
     $box.Icon = $script:icon
     $box.Add_SourceInitialized({ Set-TitleBar $this })
     if ($window.IsVisible) { $box.Owner = $window }
-    $box.FindName('Cat').Source = $mascot.Source
+    $box.FindName('Cat').Source = Get-Picture 'purr-mascot.png'
     $box.FindName('Close').Add_Click({ $script:aboutBox.Close() })
     $box.AddHandler([Windows.Documents.Hyperlink]::RequestNavigateEvent, [Windows.Navigation.RequestNavigateEventHandler]{
         param($from, $e)
@@ -698,6 +761,10 @@ $about.Add_Click({ Show-About })
 . (Join-Path $PSScriptRoot 'Resume.ps1')
 . (Join-Path $PSScriptRoot 'Sort.ps1')
 . (Join-Path $PSScriptRoot 'Report.ps1')
+. (Join-Path $PSScriptRoot 'Documents.ps1')
+. (Join-Path $PSScriptRoot 'Verify.ps1')
+. (Join-Path $PSScriptRoot 'Pages.ps1')
+. (Join-Path $PSScriptRoot 'DocHistory.ps1')
 $script:toReview = New-Object 'System.Collections.Generic.List[object]'
 $script:openLater = @()
 
@@ -730,8 +797,14 @@ function Start-Next {
             $script:toReview.Clear()
             [void](Show-Finish $ready)
         }
+        if ($script:docReview.Count) {
+            $ready = $script:docReview.ToArray()
+            $script:docReview.Clear()
+            [void](Show-Verify $ready)
+        }
         return
     }
+    if ($script:queue.Peek().IsDocument) { Start-DocumentBatch; return }
     if (-not $script:worker -or $script:worker.HasExited) { Start-Worker }
     $script:current = $script:queue.Dequeue()
     if (-not $script:current.Job -and -not $script:current.ShotsOnly) {
@@ -869,8 +942,11 @@ $start.Add_Click({
     $script:finished = 0
     $script:failed = 0
     $script:toReview.Clear()
+    $script:docReview.Clear()
+    $script:docsInRun = [bool]@($script:queue | Where-Object { $_.IsDocument }).Count
     if ($script:unsorted) { Update-RowOrder }
     Start-Job-Record
+    Start-DocumentJob
     $toast.Visibility = 'Collapsed'
     $bar.Value = 0
     Update-Controls
@@ -878,13 +954,14 @@ $start.Add_Click({
 # Until Start is pressed, waiting files follow the capture choice.
 $choice.Add_SelectionChanged({
     if ($script:running) { return }
-    foreach ($row in $script:queue) { if (-not $row.ShotsOnly) { $row.Captures = [string]$choice.SelectedItem } }
+    foreach ($row in $script:queue) { if (-not $row.ShotsOnly -and -not $row.IsDocument) { $row.Captures = [string]$choice.SelectedItem } }
 })
 
 # Stops the current file and holds the rest. Start picks up again from the stopped file.
 $stop.Add_Click({
     $script:running = $false
-    if ($script:current) {
+    if ($script:docBatch) { Stop-DocumentBatch }
+    elseif ($script:current) {
         Stop-Tree $script:worker
         $script:worker = $null
         $script:pending = $null
@@ -935,6 +1012,7 @@ $window.Add_Drop({
     Show-Tab 'new'
     $before = $rows.Count
     $script:listTaken = $false
+    $script:dropNumber++
     Add-Video $_.Data.GetData([Windows.DataFormats]::FileDrop)
     # Only for a drop that was taken: files added to the list, or a list started.
     if ($rows.Count -gt $before -or $script:listTaken) { $script:dropSound.Play() }
@@ -943,6 +1021,10 @@ $window.Add_Drop({
 $list.Add_MouseDoubleClick({
     $row = $list.SelectedItem
     if (-not $row -or -not $row.Output) { return }
+    if ($row.IsDocument) {
+        if (-not (Show-Verify @([string]$row.Review))) { Open-InExplorer $row.Output }
+        return
+    }
     if ($row.Review -and (Show-Finish @($row.Review))) { return }
     if (Test-Path -LiteralPath $row.Output -PathType Container) { Start-Process explorer.exe ('"{0}"' -f $row.Output) }
     else { Start-Process notepad.exe ('"{0}"' -f $row.Output) }
@@ -954,9 +1036,8 @@ $list.Add_SizeChanged({
 })
 
 $window.Add_Closing({
-    if ($script:current) {
-        $answer = [Windows.MessageBox]::Show('A transcription is still running. Stop it and close?', 'Purrscripter', 'YesNo')
-        if ($answer -ne 'Yes') { $_.Cancel = $true; return }
+    if ($script:current -or $script:docTasks.Count) {
+        if (-not (Show-Warning 'Purrscripter is still working. Stop it and close?' $true)) { $_.Cancel = $true; return }
     }
     $timer.Stop()
     $left = @($rows | Where-Object { $_.ListLog -and $_.Status -ne 'Done' -and $_.Status -ne 'Failed' })
@@ -967,6 +1048,7 @@ $window.Add_Closing({
     }
     Stop-Tree $script:worker
     Stop-Fixer
+    Stop-DocTasks
 })
 
 $window.Add_ContentRendered({ [void]$window.Activate(); $timer.Start() })

@@ -1,6 +1,6 @@
 # Purrscripter
 
-A Vibe-Coded Whisper Based Video Transcribing App, made for batch runs.
+A Vibe-Coded Whisper Based Video Transcribing App, made for batch runs. Now it reads scanned documents too.
 
 **Free. No in-app purchases, no ads.** Honestly, I'm not about that life.
 
@@ -20,6 +20,25 @@ Purrscripter turns a pile of recordings into timestamped transcripts without bab
 - Resume view for the last five jobs, showing what was missed
 - "Circle back": a plain-text report of a job to paste to your AI assistant, showing which files got what and where they are
 - Renames speakers in a saved transcript dropped onto the window
+- [Reads scanned documents and photos of pages](#documents-bad-scans-in-clean-files-out) (new)
+
+## Documents: bad scans in, clean files out
+
+<img src="assets/mascot-documents.png" alt="Purrscripter's documents mascot" width="180" align="right">
+
+**New, and still being tested.** The installer and the manual setup below do not set up document reading yet, so for now it runs only on a computer that already has the readers installed. Video and audio transcribing is not affected.
+
+Drop PDFs or photos of pages on the window and get back a searchable PDF, Markdown and JSON.
+
+- Reads on your own computer, so your documents are never uploaded
+- Straightens and cleans pages, and can join photos into one document
+- Flags the spots it is unsure of, then shows you each one on the page with its line number
+- A second reader checks weak pages (needs an NVIDIA graphics card)
+- Text still unverified is marked in the Markdown and JSON, so an AI reading them knows not to rely on it
+- "Circle back" packages pictures of chosen spots and a prompt for your own AI assistant, and takes its reply back in
+- Redo a single page, split a document, and see past document jobs
+
+A word read wrong with high confidence may not be flagged. Check anything that matters against the page.
 
 ## Let your AI assistant build the list
 

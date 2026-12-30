@@ -2,6 +2,12 @@
 reviews/
 jobs/
 batch_logs/
+
+# Cleaned pages, readings, corrections and logs of your documents, and where this computer keeps the readers.
+document_data/
+documents.local.json
+*_documents/
+
 video_list.txt
 *.log
 *_transcripts/
