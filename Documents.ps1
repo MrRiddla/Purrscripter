@@ -21,7 +21,7 @@ function Get-DocSetup {
         $own = [IO.File]::ReadAllText($file) | ConvertFrom-Json
         foreach ($name in @($setup.Keys)) { if ($own.$name) { $setup[$name] = [string]$own.$name } }
     }
-    $setup.Ready = (Test-Path -LiteralPath $setup.python) -and (Test-Path -LiteralPath (Join-Path $setup.models 'legere'))
+    $setup.Ready = (Test-Path -LiteralPath $setup.python) -and (Test-Path -LiteralPath (Join-Path $setup.models 'flattener\manifest.json'))
     $setup
 }
 

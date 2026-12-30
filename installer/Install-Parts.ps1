@@ -1,7 +1,7 @@
 # Run by the installer after the app files are copied: gets Python, ffmpeg, the Python
-# libraries and the speaker models. Safe to run again; anything already present is skipped.
+# libraries and the speaker models, and with -Documents the document readers. Safe to run again; anything already present is skipped.
 # -CheckOnly reports what is missing and changes nothing.
-param([string]$App = (Split-Path $PSScriptRoot), [switch]$CheckOnly)
+param([string]$App = (Split-Path $PSScriptRoot), [switch]$Documents, [switch]$CheckOnly)
 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'   # the built-in progress bar makes downloads crawl
@@ -28,6 +28,28 @@ function Add-Tool([string]$name, [string]$id, [scriptblock]$there) {
     & winget install --exact --id $id --source winget
     Update-SearchPath
     if (-not (& $there)) { throw "$name did not install. Install it yourself, then run Setup again." }
+}
+
+# The document readers get their own Python libraries in documents\venv, apart from the speech ones.
+function Add-Documents {
+    $python = Join-Path $App 'documents\venv\Scripts\python.exe'
+    $models = Join-Path $App 'models'
+    $there = (Test-Path (Join-Path $models 'flattener\manifest.json')) -and (Test-Path (Join-Path $models 'legere\uvdoc.onnx')) -and (Test-Path $python)
+    if ($CheckOnly) { Write-Host $(if ($there) { 'Document readers are already there.' } else { 'Setup would install the document readers and download their models.' }); return }
+    if ((& python -c 'import sys; print(sys.version_info >= (3, 12))') -ne 'True') {
+        throw 'Reading documents needs Python 3.12 or newer. Video and audio transcribing is ready. Update Python, then run Setup again.'
+    }
+    if (-not (Test-Path $python)) {
+        & python -m venv (Join-Path $App 'documents\venv')
+        if ($LASTEXITCODE) { throw 'Could not make the folder for the document libraries.' }
+    }
+    Write-Host 'Installing the document libraries...' -ForegroundColor Cyan
+    & $python -m pip install --disable-pip-version-check -r (Join-Path $App 'requirements-documents.txt')
+    if ($LASTEXITCODE) { throw 'The document libraries did not install. The lines above say why.' }
+    Write-Host 'Downloading the document models...' -ForegroundColor Cyan
+    $env:PYTHONUTF8 = '1'
+    & $python (Join-Path $App 'documents\setup_models.py') $models
+    if ($LASTEXITCODE) { throw 'The document models did not download. The lines above say why.' }
 }
 
 try {
@@ -70,6 +92,7 @@ try {
             Move-Item "$voice.part" $voice
         }
     }
+    if ($Documents) { Add-Documents }
     Write-Host 'Done. The speech model itself (about 1.6 GB) downloads the first time you transcribe.' -ForegroundColor Green
     $result = 0
 } catch {

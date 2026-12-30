@@ -1,0 +1,10 @@
+# Reading scanned documents. Setup installs these into documents\venv. Needs Python 3.12 or newer.
+legereocr==0.3.3
+flattener-scan==1.1.1
+pikepdf==10.20.0
+pypdfium2==5.16.1
+pillow==12.3.0
+opencv-python-headless==5.1.0.95
+onnxruntime==1.32.0
+onnx==1.24.0
+numpy==2.6.0

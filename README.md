@@ -26,7 +26,7 @@ Purrscripter turns a pile of recordings into timestamped transcripts without bab
 
 <img src="assets/mascot-documents.png" alt="Purrscripter's documents mascot" width="180" align="right">
 
-**New, and still being tested.** The installer and the manual setup below do not set up document reading yet, so for now it runs only on a computer that already has the readers installed. Video and audio transcribing is not affected.
+**New, and still being tested.** The installer sets it up if you leave its box ticked. It needs Python 3.12 or newer and downloads about 600 MB.
 
 Drop PDFs or photos of pages on the window and get back a searchable PDF, Markdown and JSON.
 
@@ -39,6 +39,12 @@ Drop PDFs or photos of pages on the window and get back a searchable PDF, Markdo
 - Redo a single page, split a document, and see past document jobs
 
 A word read wrong with high confidence may not be flagged. Check anything that matters against the page.
+
+![A finished run on two made-up sample photos](docs/screenshots/documents.png)
+
+<img src="docs/screenshots/verify.png" alt="A doubtful spot shown on the page with both readings" width="640">
+
+The second reader (LightOnOCR) is not part of Setup yet. Without it you get one reading per spot.
 
 ## Let your AI assistant build the list
 
@@ -137,7 +143,7 @@ The app shows the checklist before anything runs, so check it there. An assistan
 
 Download [Purrscripter-Setup.exe](https://github.com/MrRiddla/Purrscripter/releases/latest) from the latest release and run it. It works on Windows 10 or 11.
 
-The installer adds the app for your user account, with a Start menu entry and an optional desktop icon. A setup window then installs anything missing: Python and FFmpeg (through winget), the speech libraries and the speaker models. It needs an internet connection and can take several minutes.
+The installer adds the app for your user account, with a Start menu entry and an optional desktop icon. A setup window then installs anything missing: Python and FFmpeg (through winget), the speech libraries, the speaker models and, if ticked, the document readers. It needs an internet connection and can take several minutes.
 
 The installer is not code-signed, so Windows may say it protected your PC. Choose **More info**, then **Run anyway**.
 
@@ -166,6 +172,14 @@ tar -xjf models\segmentation.tar.bz2 -C models
 Remove-Item models\segmentation.tar.bz2
 ```
 
+To add document reading (Python 3.12 or newer):
+
+```powershell
+python -m venv documents\venv
+documents\venv\Scripts\python.exe -m pip install -r requirements-documents.txt
+documents\venv\Scripts\python.exe documents\setup_models.py models
+```
+
 ## Run
 
 ```powershell
@@ -187,6 +201,16 @@ None of these are included in this repository. Setup downloads them, or you inst
 | [PyAV](https://github.com/PyAV-Org/PyAV) | Reads audio and video | BSD 3-Clause |
 | [NumPy](https://numpy.org/) | Number handling | BSD 3-Clause and others |
 | [FFmpeg](https://ffmpeg.org/) | Screen captures and playback clips | [Its own terms](https://ffmpeg.org/legal.html) |
+| [LegereOCR](https://pypi.org/project/legereocr/) | Reads document pages | Apache 2.0 and MIT |
+| [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR) models | What LegereOCR reads with | Apache 2.0 |
+| [UVDoc](https://github.com/tanguymagne/UVDoc) model | Flattens curved pages | MIT |
+| [Flattener](https://github.com/deveworld/flattener) and its models | Cleans up photos of pages | Apache 2.0, MIT, OFL 1.1 |
+| [LightOnOCR](https://huggingface.co/lightonai/LightOnOCR-3-1B) by LightOn | Optional second reader | Apache 2.0 |
+| [ONNX Runtime](https://github.com/microsoft/onnxruntime) and [ONNX](https://github.com/onnx/onnx) | Run the models | MIT, Apache 2.0 |
+| [OpenCV](https://opencv.org/) | Picture cleanup | Apache 2.0 |
+| [Pillow](https://python-pillow.org/) | Reads and saves pictures | MIT-CMU |
+| [pikepdf](https://github.com/pikepdf/pikepdf) | Writes PDFs | MPL 2.0 |
+| [pypdfium2](https://github.com/pypdfium2-team/pypdfium2) | Opens PDFs | Apache 2.0, BSD 3-Clause and others |
 
 ## Credits
 
