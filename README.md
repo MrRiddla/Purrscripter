@@ -36,6 +36,7 @@ Drop PDFs or photos of pages on the window and get back a searchable PDF, Markdo
 - A second reader checks weak pages (needs an NVIDIA graphics card)
 - Text still unverified is marked in the Markdown and JSON, so an AI reading them knows not to rely on it
 - "Circle back" packages pictures of chosen spots and a prompt for your own AI assistant, and takes its reply back in
+- Names files with the date, a number, your own text or both, and remembers your choice
 - Redo a single page, split a document, and see past document jobs
 
 A word read wrong with high confidence may not be flagged. Check anything that matters against the page.
@@ -46,9 +47,26 @@ A word read wrong with high confidence may not be flagged. Check anything that m
 
 The second reader (LightOnOCR) is not part of Setup yet. Without it you get one reading per spot.
 
+### Naming the files
+
+The column beside the options sets what goes in front of each document's name:
+
+| Choice | Example |
+|---|---|
+| Date | `2026_03_14_Lease.pdf` |
+| Date + my text | `2026_03_14_AB_Lease.pdf` |
+| Number + my text | `1_AB_Lease.pdf`, then `2_AB_...` |
+| Typed | Whatever you type, then the file's name |
+
+With a date or a number you can also turn on **Replace the file's name** (`2026_03_14_AB.pdf`). Repeats get `_2`, and earlier output is never overwritten. **Save as default** keeps your choices for next time. Numbering carries on from run to run.
+
+### Circle back
+
+While verifying, tick **Also send to Circle back** and then answer or skip as usual. Your answer stays even if your assistant reads the spot differently, and you're told where it did. With **Log** on, the log records what you did with each spot.
+
 ## Let your AI assistant build the list
 
-Use your favorite desktop AI app (one that can see your files) to make the batch file. Copy this sample prompt:
+Use your favorite desktop AI app (one that can see your files) to make the batch file. **Build a list...** in the app shows a detailed prompt with a Copy button, or use this short one:
 
 ```text
 Make a batch list for Purrscripter. Find every video and audio file in my Videos folder,
