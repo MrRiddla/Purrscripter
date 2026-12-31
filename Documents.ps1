@@ -118,17 +118,61 @@ foreach ($name in @($docSwitches.Keys)) {
     $box.Add_Click({ Save-DocSwitch $this.Tag ([bool]$this.IsChecked); Update-DocRows })
 }
 
-# Shows the run date until something is typed; typed text stays until the app closes.
-$script:docPrefixTyped = $false
-$docPrefix.Text = Get-Date -Format 'yyyy_MM_dd_'
-$docPrefix.Add_TextChanged({ $script:docPrefixTyped = $true })
-function Get-DocPrefix {
-    if (-not $script:docPrefixTyped) {
-        $today = Get-Date -Format 'yyyy_MM_dd_'
-        if ($docPrefix.Text -ne $today) { $docPrefix.Text = $today; $script:docPrefixTyped = $false }
-    }
-    [string]$docPrefix.Text
+# ---- What goes in front of the file names. Saved as the default only when asked. ----
+
+function Save-DocValue([hashtable]$values) {
+    $all = Read-DocSettings
+    foreach ($name in $values.Keys) { $all | Add-Member -NotePropertyName $name -NotePropertyValue $values[$name] -Force }
+    [void](New-Item -ItemType Directory -Force $script:docData)
+    [IO.File]::WriteAllText((Join-Path $script:docData 'settings.json'), (ConvertTo-Json $all))
 }
+
+$docStyles = 'Date', 'Date + my text', 'Number + my text', 'Typed'
+foreach ($style in $docStyles) { [void]$docNameStyle.Items.Add($style) }
+$script:docNaming = $true            # true while the app itself fills the box
+$docNameStyle.SelectedItem = if ($docStyles -contains $docSaved.name_style) { [string]$docSaved.name_style } else { 'Date' }
+$docNameText.Text = [string]$docSaved.name_text
+$docNameNext.Text = [string][Math]::Max(1, [int]$docSaved.name_next)
+$docNameOnly.IsChecked = [bool]$docSaved.name_only
+$docPrefix.Text = [string]$docSaved.name_typed
+
+function Get-DocNumber { $n = 0; if ([int]::TryParse($docNameNext.Text, [ref]$n) -and $n -gt 0) { $n } else { 1 } }
+
+# The start of the name, with {n} where a number goes.
+function Get-DocPrefix {
+    $mine = $docNameText.Text.Trim()
+    if ($mine -and $mine -notmatch '[_\- ]$') { $mine += '_' }
+    switch ([string]$docNameStyle.SelectedItem) {
+        'Date'             { Get-Date -Format 'yyyy_MM_dd_' }
+        'Date + my text'   { (Get-Date -Format 'yyyy_MM_dd_') + $mine }
+        'Number + my text' { '{n}_' + $mine }
+        default            { [string]$docPrefix.Text }
+    }
+}
+
+function Test-DocNameOnly { [bool]$docNameOnly.IsChecked -and $docNameStyle.SelectedItem -ne 'Typed' }
+
+function Update-DocName {
+    $style = [string]$docNameStyle.SelectedItem
+    $script:docNaming = $true
+    if ($style -ne 'Typed') { $docPrefix.Text = (Get-DocPrefix).Replace('{n}', [string](Get-DocNumber)) }
+    $script:docNaming = $false
+    $docNameMine.Visibility = if ($style -like '*my text') { 'Visible' } else { 'Collapsed' }
+    $docNameCount.Visibility = if ($style -like 'Number*') { 'Visible' } else { 'Collapsed' }
+    $docNameOnly.IsEnabled = $style -ne 'Typed'
+    $docNameSave.Content = 'Save as default'
+}
+
+$docPrefix.Add_TextChanged({ if (-not $script:docNaming) { $docNameStyle.SelectedItem = 'Typed'; $docNameSave.Content = 'Save as default' } })
+$docNameStyle.Add_SelectionChanged({ Update-DocName })
+$docNameText.Add_TextChanged({ Update-DocName })
+$docNameNext.Add_TextChanged({ Update-DocName })
+$docNameOnly.Add_Click({ $docNameSave.Content = 'Save as default' })
+$docNameSave.Add_Click({
+    Save-DocValue @{ name_style = [string]$docNameStyle.SelectedItem; name_text = [string]$docNameText.Text; name_next = (Get-DocNumber); name_only = [bool]$docNameOnly.IsChecked; name_typed = $(if ($docNameStyle.SelectedItem -eq 'Typed') { [string]$docPrefix.Text } else { '' }) }
+    $docNameSave.Content = 'Saved'
+})
+Update-DocName
 
 function Get-DocMakes { (@('PDF'; if ($docMarkdown.IsChecked) { 'Markdown' }; if ($docJson.IsChecked) { 'JSON' }) -join ', ') }
 
@@ -221,11 +265,14 @@ function Start-DocumentBatch {
         if ($picture) { $byDrop[$row.Drop] = $group }
     }
     $set = '[' + ((@($groups | ForEach-Object { '[' + ($_ -join ',') + ']' })) -join ',') + ']'
+    Update-DocName                                          # the date may have changed since it was filled in
     $common = @($script:docRows | ForEach-Object { $_.FilePath }) + @('--groups', $set, "--prefix=$(Get-DocPrefix)")
+    if ($docNameStyle.SelectedItem -eq 'Number + my text') { $common += "--number=$(Get-DocNumber)" }
+    if (Test-DocNameOnly) { $common += '--replace-name' }
     $script:docRun = @('run') + $common + @('--clean', $(if ($docClean.IsChecked) { 'on' } else { 'off' }))
     $script:docRun += if ($docDeskew.IsChecked) { @('--deskew', 'on', '--flatten', 'on') } else { @('--deskew', 'off', '--flatten', 'off') }
     try {
-        if ($docReplace.IsChecked) {
+        if ($docReplace.IsChecked -and -not (Test-DocNameOnly)) {
             # First find out whether an earlier output holds typed corrections, so the question comes before the work.
             $script:docCorrected = @()
             $script:docBatch = Start-DocTask (@('check') + $common) {
@@ -269,6 +316,11 @@ function Read-DocMessage($task, [string]$kind, [string]$text) {
         }
         'SAVED' {
             $data = $text | ConvertFrom-Json
+            if ($data.number) {                             # numbering carries on into the next run
+                $next = [int]$data.number + 1
+                Save-DocValue @{ name_next = $next }
+                $docNameNext.Text = [string]$next
+            }
             $made = @($data.outputs.PSObject.Properties | ForEach-Object { [string]$_.Value })
             foreach ($row in (Get-DocRows $data.files)) {
                 $row.Output = $made[0]

@@ -8,11 +8,11 @@ $script:verify = $null
 function Get-AnswerFile([string]$record) { Join-Path (Split-Path $record) 'answers.json' }
 
 function Read-Answers([string]$record) {
-    $all = @{ flags = @{}; captions = @{} }
+    $all = @{ flags = @{}; captions = @{}; skipped = @{} }
     $file = Get-AnswerFile $record
     if (Test-Path -LiteralPath $file) {
         $saved = [IO.File]::ReadAllText($file) | ConvertFrom-Json
-        foreach ($part in 'flags', 'captions') {
+        foreach ($part in 'flags', 'captions', 'skipped') {
             foreach ($one in @($saved.$part.PSObject.Properties)) {
                 if (-not $one) { continue }
                 $answer = @{}
@@ -230,7 +230,7 @@ function Show-Verify([string[]]$records) {
     <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
       <Button x:Name="Save" Content="Save" Style="{StaticResource Primary}" IsDefault="True" Margin="0,0,10,0"/>
       <Button x:Name="UseFirst" Content="Use first reading" Margin="0,0,10,0"/>
-      <Button x:Name="Circle" Content="Send to Circle back" ToolTip="Leaves it for your own AI assistant. Collect everything from Resume, Documents, Circle back."/>
+      <CheckBox x:Name="Circle" Content="Also send to Circle back" VerticalAlignment="Center" ToolTip="Tick it, then answer or Skip as usual. Your own AI assistant gets it too, from Resume, Documents, Circle back."/>
     </StackPanel>
   </StackPanel>
   <Border x:Name="Frame" Style="{StaticResource Card}" Padding="10" Cursor="Hand" ToolTip="Click to see the whole page"><Viewbox x:Name="Picture" StretchDirection="Both"/></Border>
@@ -246,12 +246,11 @@ function Show-Verify([string[]]$records) {
     $box.FindName('Warn').Source = $script:warnIcon
     $script:verify.Save.Add_Click({ Save-VerifyAnswer 'typed' })
     $script:verify.UseFirst.Add_Click({ Save-VerifyAnswer 'first' })
-    $script:verify.Circle.Add_Click({ Save-VerifyAnswer 'circle back' })
     $script:verify.Sign.Add_Click({ $a = $script:verify.Answer; $a.Text = '[s]'; [void]$a.Focus(); $a.CaretIndex = $a.Text.Length })
     $script:verify.Nothing.Add_Click({ $script:verify.Answer.Text = ''; $script:verify.Empty = $true; Save-VerifyAnswer 'typed' })
     $script:verify.Whole.Add_Click({ $step = $script:verify.Steps[$script:verify.At]; Show-FullPage $step.Page $(if ($step.Item) { $step.Item.box }) $script:verify.Box })
     $script:verify.Back.Add_Click({ if ($script:verify.At) { $script:verify.At--; Show-VerifyStep } })
-    $script:verify.Skip.Add_Click({ Move-Verify })
+    $script:verify.Skip.Add_Click({ Skip-Verify })
     $script:verify.Finish.Add_Click({ $script:verify.Box.Close() })
     $script:verify.Answer.Add_TextChanged({ if ($script:verify) { $script:verify.Empty = $false } })
     $script:verify.Frame.Add_MouseLeftButtonUp({ $step = $script:verify.Steps[$script:verify.At]; Show-FullPage $step.Page $(if ($step.Item) { $step.Item.box }) $script:verify.Box })
@@ -293,6 +292,7 @@ function Show-VerifyStep {
     $v.Finish.Content = if ($v.At -eq $v.Steps.Count - 1) { 'Finish' } else { 'Finish later' }
     $text = ''
     $earlier = $null
+    $circled = if ($spot) { $step.Item.how -eq 'circle back' -or [bool]$step.Item.circle } else { [bool]$page.circle }
     if ($spot) {
         $item = $step.Item
         $v.First.Text = [string]$item.first
@@ -314,6 +314,8 @@ function Show-VerifyStep {
         $v.Picture.Child = New-Marked (Get-PagePicture $page) $null
     }
     if ($earlier -and $null -ne $earlier.text) { $text = [string]$earlier.text }
+    if ($earlier) { $circled = [bool]$earlier.circle -or $earlier.how -eq 'circle back' }
+    $v.Circle.IsChecked = $circled
     $v.Answer.Text = $text
     $v.Empty = $false
     [void]$v.Answer.Focus()
@@ -325,18 +327,43 @@ function Save-VerifyAnswer([string]$how) {
     $step = $v.Steps[$v.At]
     $answers = $v.All[$step.Record]
     $text = $v.Answer.Text.Trim()
+    $circle = [bool]$v.Circle.IsChecked
     if ($step.What -eq 'caption') {
-        if ($how -ne 'circle back' -and -not $text) { $v.Hint.Text = 'Type a caption, send it to Circle back, or Skip.'; return }
-        $answers.captions[[string]$step.Page.page] = if ($how -eq 'circle back') { @{ how = $how } } else { @{ text = $text; by = 'user' } }
+        if (-not $text -and -not $circle) { $v.Hint.Text = 'Type a caption, or tick Circle back and press Save, or Skip.'; return }
+        $answers.captions[[string]$step.Page.page] = if (-not $text) { @{ how = 'circle back' } } else { @{ text = $text; by = 'user'; circle = $circle } }
     } else {
         $item = $step.Item
         if ($how -eq 'typed') {
             if (-not $text -and -not $v.Empty) { $v.Hint.Text = 'The box is empty. Press Save again if there is nothing at that spot.'; $v.Empty = $true; return }
             if ($text -ceq $item.first) { $how = 'first' } elseif ($item.second -and $text -ceq $item.second) { $how = 'second' }
         }
-        $answers.flags[[string]$item.id] = if ($how -eq 'typed') { @{ how = $how; text = $text } } else { @{ how = $how } }
+        $answers.flags[[string]$item.id] = if ($how -eq 'typed') { @{ how = $how; text = $text; circle = $circle } } else { @{ how = $how; circle = $circle } }
+        $answers.skipped.Remove([string]$item.id)
     }
     Write-Answers $step.Record $answers
+    Move-Verify
+}
+
+# Skipping is a step too: it is logged, and with Circle back ticked the spot goes there still open.
+function Skip-Verify {
+    $v = $script:verify
+    $step = $v.Steps[$v.At]
+    if ($step.What -ne 'look') {
+        $answers = $v.All[$step.Record]
+        $circle = [bool]$v.Circle.IsChecked
+        if ($step.What -eq 'caption') {
+            $id = [string]$step.Page.page
+            if ($answers.captions.ContainsKey($id) -and $answers.captions[$id].text) { $answers.captions[$id].circle = $circle }
+            elseif ($circle) { $answers.captions[$id] = @{ how = 'circle back' } }
+        } else {
+            $id = [string]$step.Item.id
+            $had = $answers.flags[$id]
+            if ($had -and $had.how -ne 'circle back') { $had.circle = $circle }
+            elseif ($circle) { $answers.flags[$id] = @{ how = 'circle back'; circle = $true; skipped = $true }; $answers.skipped.Remove($id) }
+            else { $answers.flags.Remove($id); $answers.skipped[$id] = $true }
+        }
+        Write-Answers $step.Record $answers
+    }
     Move-Verify
 }
 

@@ -251,6 +251,7 @@ function Send-DocReply {
             $said = if (-not $result) { if ($task.Error) { $task.Error } else { 'The reply could not be used.' } }
                 else {
                     $text = "$(Format-Count $result.matched 'answer' 'answers') put in and marked as written by an AI."
+                    if (@($result.differed).Count) { $text += " Your own answer was kept where the AI read it differently: $($result.differed -join ', ')." }
                     if (@($result.unsure).Count) { $text += " Unsure: $($result.unsure -join ', ')." }
                     if (@($result.left).Count) { $text += " Still open: $(@($result.left).Count)." }
                     if (@($result.unknown).Count) { $text += " Did not belong here: $($result.unknown -join ', ')." }

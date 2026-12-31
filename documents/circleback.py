@@ -46,7 +46,7 @@ def bundle(record_files, to, is_open):
             if p.get("circle_back") or p.get("needs_caption") and not p["caption"]:
                 pictures.append(dict(tag=f"D{d}-page{p['page']}", doc=d, page=p["page"], file=folder / f"p{p['page']:04}.jpg"))
             for f in p["flags"]:
-                if f["how"] == "circle back": spots.append(dict(tag=f"D{d}-{f['id']}", doc=d, page=p["page"], flag=f, rec=p, folder=folder))
+                if f["how"] == "circle back" or f.get("circle"): spots.append(dict(tag=f"D{d}-{f['id']}", doc=d, page=p["page"], flag=f, rec=p, folder=folder))
     if not spots and not pictures: raise ValueError("nothing here is waiting for Circle back")
     to.mkdir(parents=True)
     for x in pictures:
@@ -86,7 +86,7 @@ def bundle(record_files, to, is_open):
     return dict(folder=str(to), prompt=prompt, files=files, spots=len(spots), pictures=len(pictures))
 
 
-def match(folder, reply, settle, say):
+def match(folder, reply, settle, say, second_opinion):
     """Read "[[tag]] answer" lines. Unknown, repeated and UNSURE answers change nothing. A reply is used once per item."""
     b = json.loads((folder / "bundle.json").read_text("utf-8"))
     got, twice = {}, set()
@@ -100,7 +100,7 @@ def match(folder, reply, settle, say):
         if tag in got and got[tag] != text: twice.add(tag)
         got[tag] = text
     unknown = sorted(t for t in got if t not in b["items"])
-    answers, unsure, done = {}, [], []
+    answers, unsure, done, differed = {}, [], [], []
     for tag, x in b["items"].items():
         if tag not in got or x.get("done"): continue
         if tag in twice or not got[tag] or re.fullmatch(r"unsure\W*", got[tag], re.I): unsure.append(x["tag"]); continue
@@ -115,18 +115,21 @@ def match(folder, reply, settle, say):
         # the page may have been read again since the pictures were made; then its tags no longer mean the same spots
         for i in list(a["flags"]):
             tag = f"d{d}-{i}"
-            if i not in now or now[i]["how"] != "circle back" or now[i]["first"] != b["items"][tag]["first"]:
+            if i not in now or not (now[i]["how"] == "circle back" or now[i].get("circle")) or now[i]["first"] != b["items"][tag]["first"]:
                 del a["flags"][i]; done.remove(tag); unknown.append(b["items"][tag]["tag"] + " (changed since)")
         for n in list(a["captions"]):
             p = next((p for p in rec["pages"] if str(p["page"]) == n), None)
             if not p or p["caption"] and p["caption"]["by"] == "user":
                 del a["captions"][n]; done.remove(f"d{d}-page{n}"); unknown.append(f"D{d}-page{n} (changed since)")
+        # spots the user has answered keep that answer; the AI's reading is only compared
+        mine = {i: a["flags"].pop(i)["text"] for i in list(a["flags"]) if now[i]["how"] != "circle back"}
         if a["flags"] or a["captions"]: settle(b["docs"][d - 1]["record"], a)
+        if mine: differed += [b["items"][f"d{d}-{i}"]["tag"] for i in second_opinion(b["docs"][d - 1]["record"], mine)]
         for tag in done:
             if b["items"][tag]["doc"] == d: b["items"][tag]["done"] = True
         tmp = folder / "bundle.tmp"
         tmp.write_text(json.dumps(b, ensure_ascii=False, indent=1), "utf-8")
         os.replace(tmp, folder / "bundle.json")
     left = [x["tag"] for x in b["items"].values() if not x.get("done")]
-    say("MATCHED", json.dumps(dict(matched=len(done), unsure=unsure, left=left, unknown=unknown), ensure_ascii=False))
+    say("MATCHED", json.dumps(dict(matched=len(done), unsure=unsure, left=left, unknown=unknown, differed=differed), ensure_ascii=False))
     say("DONE")

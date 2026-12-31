@@ -227,6 +227,7 @@ $main = @'
 
   <DockPanel Margin="0,0,0,16">
     <Button x:Name="RunList" DockPanel.Dock="Right" VerticalAlignment="Center" Content="Run a list..."/>
+    <Button x:Name="BuildList" DockPanel.Dock="Right" VerticalAlignment="Center" Content="Build a list..." Margin="0,0,8,0" ToolTip="A prompt that has your AI assistant make the list file"/>
     <StackPanel x:Name="TabStrip" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,24,0">
       <Button x:Name="TabNew" Content="New job" Background="#66B87A56" Margin="0,0,8,0"/>
       <Button x:Name="TabResume" Content="Resume"/>
@@ -250,6 +251,24 @@ $main = @'
   </DockPanel>
 
   <Border Grid.Row="1" Style="{StaticResource Card}" Padding="16,12,16,4" Margin="0,0,0,14">
+    <DockPanel>
+    <Border DockPanel.Dock="Right" BorderBrush="{StaticResource Line}" BorderThickness="1,0,0,0" Margin="4,0,0,8" Padding="16,0,0,0" Width="232">
+      <StackPanel>
+        <TextBlock Text="Document names start with" Foreground="{StaticResource Muted}" Margin="0,0,0,6"/>
+        <TextBox x:Name="DocPrefix" Height="34" Margin="0,0,0,8" ToolTip="Type anything, or fill it from the choices below"/>
+        <ComboBox x:Name="DocNameStyle" Margin="0,0,0,8" ToolTip="What goes in front of the file name"/>
+        <DockPanel x:Name="DocNameMine" Margin="0,0,0,8">
+          <TextBlock Text="My text" Width="84" VerticalAlignment="Center" Foreground="{StaticResource Muted}"/>
+          <TextBox x:Name="DocNameText" Height="34"/>
+        </DockPanel>
+        <DockPanel x:Name="DocNameCount" Margin="0,0,0,8">
+          <TextBlock Text="Next number" Width="84" VerticalAlignment="Center" Foreground="{StaticResource Muted}"/>
+          <TextBox x:Name="DocNameNext" Height="34"/>
+        </DockPanel>
+        <CheckBox x:Name="DocNameOnly" Content="Replace the file's name" Height="34" Margin="0,0,0,8" ToolTip="The new files are named with this text alone. Needs a date or a number. Earlier output is never replaced; repeats get _2."/>
+        <Button x:Name="DocNameSave" Content="Save as default" Height="34" ToolTip="Start with these naming choices every time"/>
+      </StackPanel>
+    </Border>
     <StackPanel>
     <DockPanel>
     <Image x:Name="VideoIcon" DockPanel.Dock="Left" Width="34" Height="34" Margin="0,0,14,8" VerticalAlignment="Top" RenderOptions.BitmapScalingMode="HighQuality" ToolTip="Videos and audio recordings"/>
@@ -283,16 +302,13 @@ $main = @'
         <CheckBox x:Name="DocJoin" Content="Join photos" IsChecked="True" Height="34" Margin="0,0,20,8" ToolTip="Pictures dropped in together become one PDF. Split it later from Resume, Documents."/>
         <CheckBox x:Name="DocMarkdown" Content="Markdown" Height="34" Margin="0,0,20,8" ToolTip="A text copy to give an AI assistant, made beside the PDF"/>
         <CheckBox x:Name="DocJson" Content="JSON" Height="34" Margin="0,0,20,8" ToolTip="Every line with its score and place on the page"/>
-        <StackPanel Orientation="Horizontal" Margin="0,0,20,8">
-          <TextBlock Text="Name starts with" VerticalAlignment="Center" Foreground="{StaticResource Muted}" Margin="0,0,8,0"/>
-          <TextBox x:Name="DocPrefix" Width="112" Height="34" ToolTip="The run date, until you type something else. What you type stays until Purrscripter closes."/>
-        </StackPanel>
         <CheckBox x:Name="DocUnderscores" Content="Underscore names" Height="34" Margin="0,0,20,8"/>
         <CheckBox x:Name="DocReplace" Content="Replace earlier output" Height="34" Margin="0,0,20,8" ToolTip="On: the earlier files go to the Recycle Bin. Off: the new ones get _2."/>
         <CheckBox x:Name="DocLog" Content="Log" Height="34" Margin="0,0,0,8" ToolTip="Keeps scores and corrections on this computer. Copy it for Claude from Resume, Documents."/>
       </WrapPanel>
     </DockPanel>
     </StackPanel>
+    </DockPanel>
   </Border>
 
   <Border Grid.Row="2" Style="{StaticResource Card}" Padding="6">
@@ -499,6 +515,7 @@ $main = @'
       <DockPanel x:Name="DocActions" DockPanel.Dock="Bottom" Margin="0,12,0,0" Visibility="Collapsed">
         <Button x:Name="DocVerifyAll" DockPanel.Dock="Right" Style="{StaticResource Primary}" Content="Verify" Margin="10,0,0,0"/>
         <Button x:Name="DocRunMissed" DockPanel.Dock="Right" Content="Run missed" Margin="10,0,0,0"/>
+        <Image x:Name="DocCat" DockPanel.Dock="Right" Height="76" Margin="10,0,0,0" RenderOptions.BitmapScalingMode="HighQuality"/>
         <Button x:Name="DocCopyLog" DockPanel.Dock="Left" Content="Copy log for Claude" HorizontalAlignment="Left" ToolTip="Scores and corrections only. No file names and no document text."/>
       </DockPanel>
       <DockPanel x:Name="VideoActions" DockPanel.Dock="Bottom" Margin="0,12,0,0">
@@ -529,8 +546,8 @@ $main = @'
 </Grid>
 '@
 
-$window = New-Window 'Title="Purrscripter" Width="1140" Height="700" MinWidth="780" MinHeight="520" AllowDrop="True" WindowStartupLocation="CenterScreen"' $main
-foreach ($name in 'VideoIcon', 'DocIcon', 'DocClean', 'DocDeskew', 'DocJoin', 'DocMarkdown', 'DocJson', 'DocPrefix', 'DocUnderscores', 'DocReplace', 'DocLog', 'HistoryVideos', 'HistoryDocs', 'DocActions', 'VideoActions', 'DocVerifyAll', 'DocRunMissed', 'DocCopyLog', 'RunList', 'TabStrip', 'TabNew', 'TabResume', 'ResumeView', 'JobTabs', 'JobTitle', 'JobFiles', 'JobChoice', 'SortBy', 'ByFolder', 'JobSortBy', 'JobByFolder', 'HideDoneBox', 'JobHideDone', 'JobTotals', 'RunMissed', 'JobSubtitles', 'JobNames', 'PickMissed', 'PickView', 'PickFiles', 'PickTotal', 'PickGo', 'PickCancel', 'PickAll', 'PickNone', 'About', 'Mascot', 'Wave', 'Toast', 'ToastMascot', 'ToastTitle', 'ToastText', 'Choice', 'Labels', 'People', 'Paragraphs', 'Subtitles', 'Cues', 'List', 'Empty', 'Bar', 'Start', 'Stop', 'Remove', 'Status') {
+$window = New-Window 'Title="Purrscripter" Width="1140" Height="700" MinWidth="960" MinHeight="600" AllowDrop="True" WindowStartupLocation="CenterScreen"' $main
+foreach ($name in 'VideoIcon', 'DocIcon', 'DocClean', 'DocDeskew', 'DocJoin', 'DocMarkdown', 'DocJson', 'DocPrefix', 'DocNameStyle', 'DocNameMine', 'DocNameText', 'DocNameCount', 'DocNameNext', 'DocNameOnly', 'DocNameSave', 'DocUnderscores', 'DocReplace', 'DocLog', 'HistoryVideos', 'HistoryDocs', 'DocActions', 'VideoActions', 'DocVerifyAll', 'DocRunMissed', 'DocCopyLog', 'DocCat', 'BuildList', 'RunList', 'TabStrip', 'TabNew', 'TabResume', 'ResumeView', 'JobTabs', 'JobTitle', 'JobFiles', 'JobChoice', 'SortBy', 'ByFolder', 'JobSortBy', 'JobByFolder', 'HideDoneBox', 'JobHideDone', 'JobTotals', 'RunMissed', 'JobSubtitles', 'JobNames', 'PickMissed', 'PickView', 'PickFiles', 'PickTotal', 'PickGo', 'PickCancel', 'PickAll', 'PickNone', 'About', 'Mascot', 'Wave', 'Toast', 'ToastMascot', 'ToastTitle', 'ToastText', 'Choice', 'Labels', 'People', 'Paragraphs', 'Subtitles', 'Cues', 'List', 'Empty', 'Bar', 'Start', 'Stop', 'Remove', 'Status') {
     Set-Variable -Name $name -Value $window.FindName($name) -Scope Script
 }
 $assets = Join-Path $PSScriptRoot 'assets'
@@ -539,6 +556,7 @@ $about.Tag = Get-Picture 'icon.png'
 $mascot.Source = Get-Picture 'purr-mascot.png'
 $toastMascot.Source = $mascot.Source
 $docIcon.Source = Get-Picture 'document-icon.png'
+$docCat.Source = Get-Picture 'mascot-documents.png'
 $videoIcon.Source = Get-Picture 'video-icon.png'
 $script:warnIcon = Get-Picture 'warning-icon.png'
 $window.Resources['WarnIcon'] = $script:warnIcon.PSObject.BaseObject      # the list cannot use PowerShell's wrapper
@@ -727,6 +745,9 @@ function Show-About {
   <TextBlock Text="Purrscripter" FontFamily="Century Gothic, Bahnschrift, Segoe UI" FontSize="24" FontWeight="Bold" Foreground="{StaticResource Cream}" HorizontalAlignment="Center" Margin="0,10,0,12"/>
   <TextBlock TextWrapping="Wrap" TextAlignment="Center" LineHeight="22" Text="Released under the MIT License&#x0a;by Field Notes Advisory - Clark Riddle."/>
   <TextBlock TextWrapping="Wrap" TextAlignment="Center" LineHeight="22" Margin="0,6,0,0" Foreground="{StaticResource Muted}" Text="Vibe coded with Claude Code. Designed by Gemini."/>
+  <TextBlock HorizontalAlignment="Center" Margin="0,10,0,0">
+    <Hyperlink NavigateUri="https://github.com/MrRiddla/Purrscripter#readme" Foreground="#F39A8B">Read me</Hyperlink>
+  </TextBlock>
   <TextBlock TextWrapping="Wrap" TextAlignment="Center" FontSize="12" LineHeight="20" Margin="0,16,0,0" Foreground="{StaticResource Muted}">
     <TextBlock.Resources><Style TargetType="Hyperlink"><Setter Property="Foreground" Value="#F39A8B"/></Style></TextBlock.Resources>
     Success Sound Effect by <Hyperlink NavigateUri="https://pixabay.com/users/vadim_makes_sound-54823268/?utm_source=link-attribution&amp;utm_medium=referral&amp;utm_campaign=music&amp;utm_content=547852">Vadim</Hyperlink> from <Hyperlink NavigateUri="https://pixabay.com/sound-effects//?utm_source=link-attribution&amp;utm_medium=referral&amp;utm_campaign=music&amp;utm_content=547852">Pixabay</Hyperlink>
@@ -754,6 +775,58 @@ function Show-About {
     $script:aboutBox = $null
 }
 $about.Add_Click({ Show-About })
+
+# The same prompt the README gives for an assistant that can open your files.
+$script:listPrompt = @'
+Make a batch list file for a transcription app.
+
+Look in: [folder to search, including subfolders]
+I want: [which recordings, for example "everything from March" or "all the interviews"]
+
+Rules for the file:
+- Plain UTF-8 text, saved as video_list.txt on my Desktop.
+- One file per line, as a full path starting with the drive letter.
+- Audio and video files only (mp4, mov, mkv, avi, webm, m4a, mp3, wav and similar).
+- Copy each path exactly from the folder listing. Never guess or invent a path.
+- No numbering, bullets, quotes or commentary. Lines starting with # are comments.
+- Do not move, rename, open or change any recording.
+
+Before saving, show me the list and how many files it has. If you are unsure whether a file belongs, ask me.
+'@
+
+function Show-ListPrompt {
+    $body = @'
+<StackPanel Margin="24,18,24,20">
+  <TextBlock TextWrapping="Wrap" Margin="0,0,0,12" Text="Copy this into an AI app that can see your files, and fill in the two brackets. Then drop video_list.txt on Purrscripter."/>
+  <Border Style="{StaticResource Card}" Padding="12,10">
+    <TextBox x:Name="Prompt" IsReadOnly="True" TextWrapping="Wrap" Background="Transparent" BorderThickness="0">
+      <TextBox.Template>
+        <ControlTemplate TargetType="TextBox"><ScrollViewer x:Name="PART_ContentHost"/></ControlTemplate>
+      </TextBox.Template>
+    </TextBox>
+  </Border>
+  <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
+    <Button x:Name="Copy" Content="Copy" Style="{StaticResource Primary}" MinWidth="110" Margin="0,0,10,0"/>
+    <Button x:Name="Close" Content="Close" IsCancel="True" MinWidth="110"/>
+  </StackPanel>
+</StackPanel>
+'@
+    $box = New-Window 'Title="Build a list - Purrscripter" Width="640" SizeToContent="Height" ResizeMode="NoResize" ShowInTaskbar="False" WindowStartupLocation="CenterOwner"' $body
+    $box.Icon = $script:icon
+    $box.Add_SourceInitialized({ Set-TitleBar $this })
+    if ($window.IsVisible) { $box.Owner = $window }
+    $box.FindName('Prompt').Text = $script:listPrompt
+    $script:promptCopy = $box.FindName('Copy')
+    $script:promptCopy.Add_Click({
+        try { [Windows.Clipboard]::SetText($script:listPrompt); $script:promptCopy.Content = 'Copied' }
+        catch { $script:promptCopy.Content = 'Try again' }      # another program is holding the clipboard
+    })
+    $box.FindName('Close').Add_Click({ $script:promptBox.Close() })
+    $script:promptBox = $box
+    [void]$box.ShowDialog()
+    $script:promptBox = $null
+}
+$buildList.Add_Click({ Show-ListPrompt })
 
 . (Join-Path $PSScriptRoot 'Finish.ps1')
 . (Join-Path $PSScriptRoot 'Pick.ps1')

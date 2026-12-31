@@ -557,9 +557,11 @@ def has_hand_work(rec):
 
 
 def base_name(sources, opt):
+    prefix = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", opt["prefix"])
+    if opt.get("number") is not None: prefix = prefix.replace("{n}", str(opt["number"]))
+    if opt.get("replace_name") and prefix.strip(" _-."): return prefix[:150].strip(" ").rstrip(" _-.")
     stem = sources[0].stem + (f" and {len(sources) - 1} more" if len(sources) > 1 else "")
     if opt["underscores"]: stem = re.sub(r"[^\w]+", "_", stem).strip("_") or "document"
-    prefix = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", opt["prefix"])
     return (prefix + stem)[:150].rstrip(" .")
 
 
@@ -641,10 +643,10 @@ def make_review(folder, rec):
                           hand=sum(f["how"] in ("typed", "second", "LLM") for f in p["flags"]) + bool(p["caption"])))
         for f in p["flags"]:
             if is_open(f) or f["final"] is None:
-                items.append({**{k: f.get(k) for k in ("id", "kind", "score", "box", "first", "second", "how", "reason")}, "page": p["page"], "line": p["lines"][f["line"]]["box"],
+                items.append({**{k: f.get(k) for k in ("id", "kind", "score", "box", "first", "second", "how", "reason", "circle")}, "page": p["page"], "line": p["lines"][f["line"]]["box"],
                               "row": f["line"] + 1, "rows": len(p["lines"]), "reads": p["lines"][f["line"]]["text"]})
     return dict(id=rec["id"], created=rec["created"], sources=rec["sources"], title=rec.get("title"), outputs={e: o["path"] for e, o in rec["outputs"].items()},
-                open=len(open_flags(rec)), spot_checks=sum(i["reason"] == "spot check" for i in items), circle=sum(i["how"] == "circle back" for i in items) + sum(p["circle"] for p in pages),
+                open=len(open_flags(rec)), spot_checks=sum(i["reason"] == "spot check" for i in items), circle=sum(f["how"] == "circle back" or bool(f.get("circle")) for p in rec["pages"] for f in p["flags"]) + sum(p["circle"] for p in pages),
                 captions=sum(p["needs_caption"] and not p["caption"] for p in pages), unreadable=[p["page"] for p in pages if p["unreadable"]], pages=pages, items=items)
 
 
@@ -710,6 +712,8 @@ def run(files, opt):
                 write_outputs(rec, folder, targets, swap)
                 used |= {str(p).lower() for p in targets.values()}
                 save_record(folder, rec)
+                number = opt.get("number")
+                if number is not None: opt["number"] = number + 1     # only a saved document uses one up
             except Exception as e:
                 failed += 1
                 if "password" in str(e).lower(): e = "this PDF is locked with a password"
@@ -721,7 +725,7 @@ def run(files, opt):
             done += 1
             work.append((rec, folder, raws))
             for o in rec["outputs"].values(): say("STATUS", "Saved " + o["path"])
-            say("SAVED", json.dumps(dict(files=rec["sources"], record=str(folder / "record.json"), pages=len(rec["pages"]), outputs={e: o["path"] for e, o in rec["outputs"].items()}), ensure_ascii=False))
+            say("SAVED", json.dumps(dict(files=rec["sources"], record=str(folder / "record.json"), pages=len(rec["pages"]), outputs={e: o["path"] for e, o in rec["outputs"].items()}, number=number), ensure_ascii=False))
     finally:
         reader.close()
     del reader
@@ -764,16 +768,39 @@ def settle(record_file, answers):
     for i, a in answers.get("flags", {}).items():
         p, f = by_id[i]
         f["how"] = a["how"]
+        # Circle back is in addition to the answer; an answer from the AI closes it
+        f["circle"] = a["how"] != "LLM" and bool(a.get("circle") or a["how"] == "circle back")
         f["final"] = {"typed": a.get("text"), "LLM": a.get("text"), "first": f["first"], "second": f["second"], "circle back": None}[a["how"]]
         settled.append((p, f))
     for n, c in answers.get("captions", {}).items():
         pages[n]["circle_back"] = c.get("how") == "circle back"
-        if not pages[n]["circle_back"]: pages[n]["caption"] = dict(text=c["text"], by=c["by"])
+        if not pages[n]["circle_back"]:
+            pages[n]["caption"] = dict(text=c["text"], by=c["by"])
+            pages[n]["circle_back"] = bool(c.get("circle"))
     save_record(folder, rec)                            # the corrections are safe even if an output is open elsewhere
-    if st["log"]: doclog.settled(DATA, st, rec, settled)
-    rewrite(rec, folder)
-    save_record(folder, rec)
+    skipped = [by_id[i] for i in answers.get("skipped", {}) if i in by_id]
+    if st["log"]: doclog.settled(DATA, st, rec, settled, skipped)
+    if settled or answers.get("captions"):              # skips alone change no file
+        rewrite(rec, folder)
+        save_record(folder, rec)
     say("DONE", f"{len(settled)} settled, {len(open_flags(rec))} left")
+
+
+def second_opinion(record_file, readings):
+    """The AI's reading of spots the user had already answered. The user's answer stays; returns the ids where the two differ."""
+    st, folder = settings(), Path(record_file).resolve().parent
+    rec = json.loads(Path(record_file).read_text("utf-8"))
+    seen, differed = [], []
+    for p in rec["pages"]:
+        for f in p["flags"]:
+            if f["id"] not in readings: continue
+            f["ai"], f["circle"] = readings[f["id"]], False
+            same = f["ai"].strip() == (f["final"] or "").strip()
+            seen.append((p, f, same))
+            if not same: differed.append(f["id"])
+    save_record(folder, rec)
+    if st["log"]: doclog.checked(DATA, st, rec, seen)
+    return differed
 
 
 def sweep():
@@ -902,6 +929,8 @@ def main():
         r.add_argument("files", nargs="+")
         r.add_argument("--out")
         r.add_argument("--prefix", default=datetime.date.today().strftime("%Y_%m_%d_"))
+        r.add_argument("--number", type=int, help="replaces {n} in the prefix, counting up with each document")
+        r.add_argument("--replace-name", action="store_true", dest="replace_name", help="name files with the prefix alone")
         r.add_argument("--groups", help="which FILES go together, as JSON: [[0,1],[2]]")
         r.add_argument("--join", action="store_true", help="put all the files into one document")
         for k in ("underscores", "replace", "pdf", "markdown", "json", "second", "double-check"): r.add_argument(f"--{k}", choices=("on", "off"))
@@ -937,7 +966,7 @@ def main():
         if a.cmd == "circle":
             say("CIRCLE", json.dumps(circleback.bundle([Path(r) for r in a.records], Path(a.to), is_open), ensure_ascii=False))
             return say("DONE")
-        if a.cmd == "match": return circleback.match(Path(a.bundle), Path(a.reply).read_text("utf-8-sig"), settle, say)
+        if a.cmd == "match": return circleback.match(Path(a.bundle), Path(a.reply).read_text("utf-8-sig"), settle, say, second_opinion)
         opt, st = vars(a), settings()
         if a.cmd == "redo":
             for k in ("second", "double_check"): opt[k] = st[k] if opt[k] is None else opt[k] == "on"
@@ -945,10 +974,12 @@ def main():
             return redo(a.record, a.page, opt)
         for k in ("underscores", "replace", "pdf", "markdown", "json", "second", "double_check"): opt[k] = st[k] if opt[k] is None else opt[k] == "on"
         for k in ("clean", "flatten", "deskew"): opt[k] = opt[k] == "on"
+        if opt["replace_name"]: opt["replace"] = False   # different documents share the name, so none may replace another
         if not formats(opt): raise ValueError("choose at least one of PDF, Markdown or JSON")
         if a.cmd == "check":
             files, own = [Path(f).resolve() for f in a.files], owners()
-            for job in grouped(a.files, files, opt):
+            for k, job in enumerate(grouped(a.files, files, opt)):
+                if a.number is not None: opt["number"] = a.number + k
                 for _, r in {id(x[1]): x for x in earlier(job, opt, own)}.values():
                     if has_hand_work(r): say("CORRECTED", job[0])
             return say("DONE")
