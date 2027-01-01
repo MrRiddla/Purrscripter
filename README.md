@@ -116,23 +116,55 @@ D:\Recordings\Site walkthrough.m4a
 
 ### If the assistant can open your files
 
-For desktop apps and local agents with file access. Fill in the two brackets and paste:
+For desktop apps and local agents with file access. Fill in the brackets and paste:
 
 ```text
-Make a batch list file for a transcription app.
+Make a list file for Purrscripter, an app that transcribes recordings and reads documents.
 
-Look in: [folder to search, including subfolders]
-I want: [which recordings, for example "everything from March" or "all the interviews"]
+Which files: look in [folder, including subfolders] for [what I want, for example "everything from March"].
 
-Rules for the file:
-- Plain UTF-8 text, saved as video_list.txt on my Desktop.
-- One file per line, as a full path starting with the drive letter.
-- Audio and video files only (mp4, mov, mkv, avi, webm, m4a, mp3, wav and similar).
-- Copy each path exactly from the folder listing. Never guess or invent a path.
-- No numbering, bullets, quotes or commentary. Lines starting with # are comments.
-- Do not move, rename, open or change any recording.
+The list must be:
+- A plain UTF-8 text file named video_list.txt on my Desktop. Not Word, PDF or Markdown.
+- One file per line, as the full path from the drive letter, with the extension.
+- Only these kinds: recordings (mp4, mov, mkv, avi, webm, m4a, mp3, wav and similar) and documents (pdf, jpg, jpeg, png, tif, tiff, bmp, webp).
+- No numbering, bullets, quotes, headings or commentary. A line starting with # is a comment.
+- Paths copied exactly. Never guess or invent one.
 
-Before saving, show me the list and how many files it has. If you are unsure whether a file belongs, ask me.
+The file should look like this:
+
+# March files
+C:\Users\you\Videos\Interview part 1.mp4
+C:\Users\you\Documents\Signed lease.pdf
+C:\Users\you\Pictures\Receipt.jpg
+
+Do not move, rename or change any of the files. Before saving, show me the list and how many files it has. If you are unsure whether a file belongs, ask me. If you cannot save files, reply with the list in one code block and I will save it.
+```
+
+### If you have already been talking about the files
+
+**Build a list...** has a tick box for this. The prompt is:
+
+```text
+Make a list file for Purrscripter, an app that transcribes recordings and reads documents.
+
+Which files: take the files we've discussed in this conversation and [what to do with them, for example "list all of them" or "list only the ones from March"].
+Use full paths that appear in this conversation or that you can confirm in a folder listing. If you know a file by name but not where it is, ask me.
+
+The list must be:
+- A plain UTF-8 text file named video_list.txt on my Desktop. Not Word, PDF or Markdown.
+- One file per line, as the full path from the drive letter, with the extension.
+- Only these kinds: recordings (mp4, mov, mkv, avi, webm, m4a, mp3, wav and similar) and documents (pdf, jpg, jpeg, png, tif, tiff, bmp, webp).
+- No numbering, bullets, quotes, headings or commentary. A line starting with # is a comment.
+- Paths copied exactly. Never guess or invent one.
+
+The file should look like this:
+
+# March files
+C:\Users\you\Videos\Interview part 1.mp4
+C:\Users\you\Documents\Signed lease.pdf
+C:\Users\you\Pictures\Receipt.jpg
+
+Do not move, rename or change any of the files. Before saving, show me the list and how many files it has. If you are unsure whether a file belongs, ask me. If you cannot save files, reply with the list in one code block and I will save it.
 ```
 
 ### If the assistant can only chat
@@ -140,7 +172,7 @@ Before saving, show me the list and how many files it has. If you are unsure whe
 For a local model with no file access. First get the paths yourself: change the folder, then run this in PowerShell. It copies them to the clipboard.
 
 ```powershell
-Get-ChildItem "$env:USERPROFILE\Videos" -Recurse -File | Where-Object Extension -in '.mp4','.mov','.mkv','.avi','.webm','.m4a','.mp3','.wav' | ForEach-Object FullName | Set-Clipboard
+Get-ChildItem "$env:USERPROFILE\Videos" -Recurse -File | Where-Object Extension -in '.mp4','.mov','.mkv','.avi','.webm','.m4a','.mp3','.wav','.pdf','.jpg','.jpeg','.png','.tif','.tiff','.bmp','.webp' | ForEach-Object FullName | Set-Clipboard
 ```
 
 Then paste this, with your paths under it:

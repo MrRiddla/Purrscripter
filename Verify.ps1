@@ -180,6 +180,35 @@ function Get-VerifySteps([string[]]$records) {
     }
 }
 
+# A date, amount, case number or other number: asked about before ordinary words.
+function Test-KeyStep($step) { $step.What -eq 'spot' -and $step.Item.kind -ne 'word' }
+
+# 'done', 'circle' (at Circle back) or 'open' for a doubtful spot or a caption. Nothing else is counted.
+function Get-StepState($step, $all) {
+    if ($step.What -eq 'spot') {
+        $answer = $all[$step.Record].flags[[string]$step.Item.id]
+        $sent = $step.Item.how -eq 'circle back'
+    } elseif ($step.What -eq 'caption') {
+        $answer = $all[$step.Record].captions[[string]$step.Page.page]
+        $sent = [bool]$step.Page.circle
+    } else { return }
+    if ($answer) { if ($answer.how -eq 'circle back') { 'circle' } else { 'done' } }
+    elseif ($sent) { 'circle' } else { 'open' }
+}
+
+# Every doubtful spot and caption these documents ever had, so the count carries on from earlier sittings.
+function Get-VerifyTotal([string[]]$records) {
+    $total = 0
+    foreach ($record in $records) {
+        if (-not $record -or -not (Test-Path -LiteralPath $record)) { continue }
+        foreach ($page in ([IO.File]::ReadAllText($record) | ConvertFrom-Json).pages) {
+            foreach ($flag in $page.flags) { if ($flag.reason -ne 'spot check' -and $flag.how -ne 'readers agree') { $total++ } }
+            if ($page.needs_caption) { $total++ }
+        }
+    }
+    $total
+}
+
 # False when nothing waits, or when only pages to look at are left.
 function Show-Verify([string[]]$records) {
     $records = @($records | Where-Object { $_ } | Select-Object -Unique)
@@ -193,6 +222,17 @@ function Show-Verify([string[]]$records) {
         if ($left) { foreach ($record in $records) { Submit-Answers $record } }
         if (-not $steps.Count) { return [bool]$left }
     }
+    # What is already at Circle back stays out of the way while anything else waits.
+    $circledAway = 0
+    $waiting = @($steps | Where-Object { (Get-StepState $_ $script:verifyAnswers) -ne 'circle' })
+    if (@($waiting | Where-Object { $_.What -ne 'look' }).Count) {
+        $circledAway = $steps.Count - $waiting.Count
+        $steps = $waiting
+    }
+    $steps = @($steps | Where-Object { Test-KeyStep $_ }) + @($steps | Where-Object { -not (Test-KeyStep $_) })
+    $total = Get-VerifyTotal $records
+    $here = @($steps | Where-Object { $_.What -eq 'spot' -or $_.What -eq 'caption' }).Count
+    $settledBefore = [Math]::Max(0, $total - $here - $circledAway)
     $body = @'
 <DockPanel Margin="22,16,22,18">
   <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
@@ -203,10 +243,15 @@ function Show-Verify([string[]]$records) {
       <TextBlock x:Name="Where" Foreground="{StaticResource Muted}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
     </StackPanel>
   </DockPanel>
+  <StackPanel x:Name="Progress" DockPanel.Dock="Top" Margin="0,0,0,12">
+    <TextBlock x:Name="Count" Foreground="{StaticResource Cream}" TextWrapping="Wrap" Margin="0,0,0,5"/>
+    <ProgressBar x:Name="Done" Height="8" Minimum="0"/>
+  </StackPanel>
   <DockPanel DockPanel.Dock="Bottom" Margin="0,16,0,0">
     <Button x:Name="Finish" DockPanel.Dock="Right" Content="Finish later" Margin="10,0,0,0" ToolTip="What you answered is saved now. The rest waits in Resume, Documents."/>
     <Button x:Name="Back" DockPanel.Dock="Left" Content="Back" Margin="0,0,10,0"/>
-    <Button x:Name="Skip" DockPanel.Dock="Left" Content="Skip" HorizontalAlignment="Left"/>
+    <Button x:Name="Skip" DockPanel.Dock="Left" Content="Skip" Margin="0,0,10,0"/>
+    <Button x:Name="CircleAll" DockPanel.Dock="Left" Content="Send all to Circle back" HorizontalAlignment="Left" ToolTip="Every spot and caption you have not answered goes to Circle back, and this window closes"/>
   </DockPanel>
   <StackPanel DockPanel.Dock="Bottom">
     <TextBlock x:Name="Reads" Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,10,0,0"/>
@@ -240,8 +285,9 @@ function Show-Verify([string[]]$records) {
     $box.Icon = $script:icon
     $box.Add_SourceInitialized({ Set-TitleBar $this })
     if ($window.IsVisible) { $box.Owner = $window }
-    $script:verify = @{ Box = $box; Steps = $steps; At = 0; Records = $records; Empty = $false; All = $script:verifyAnswers }
-    foreach ($name in 'Title', 'Where', 'First', 'FirstScore', 'Second', 'SecondScore', 'Hint', 'Answer', 'Save', 'UseFirst', 'Circle', 'Back', 'Skip', 'Finish', 'Readings', 'Picture', 'Frame', 'Reads', 'Quick', 'Sign', 'Nothing', 'Whole') { $script:verify[$name] = $box.FindName($name) }
+    $script:verify = @{ Box = $box; Steps = $steps; At = 0; Records = $records; Empty = $false; All = $script:verifyAnswers
+        Total = $total; SettledBefore = $settledBefore; CircledBefore = $circledAway }
+    foreach ($name in 'Title', 'Where', 'First', 'FirstScore', 'Second', 'SecondScore', 'Hint', 'Answer', 'Save', 'UseFirst', 'Circle', 'Back', 'Skip', 'Finish', 'Readings', 'Picture', 'Frame', 'Reads', 'Quick', 'Sign', 'Nothing', 'Whole', 'Progress', 'Count', 'Done', 'CircleAll') { $script:verify[$name] = $box.FindName($name) }
     $box.FindName('Cat').Source = Get-Picture 'mascot-documents.png'
     $box.FindName('Warn').Source = $script:warnIcon
     $script:verify.Save.Add_Click({ Save-VerifyAnswer 'typed' })
@@ -251,6 +297,7 @@ function Show-Verify([string[]]$records) {
     $script:verify.Whole.Add_Click({ $step = $script:verify.Steps[$script:verify.At]; Show-FullPage $step.Page $(if ($step.Item) { $step.Item.box }) $script:verify.Box })
     $script:verify.Back.Add_Click({ if ($script:verify.At) { $script:verify.At--; Show-VerifyStep } })
     $script:verify.Skip.Add_Click({ Skip-Verify })
+    $script:verify.CircleAll.Add_Click({ Send-AllToCircle })
     $script:verify.Finish.Add_Click({ $script:verify.Box.Close() })
     $script:verify.Answer.Add_TextChanged({ if ($script:verify) { $script:verify.Empty = $false } })
     $script:verify.Frame.Add_MouseLeftButtonUp({ $step = $script:verify.Steps[$script:verify.At]; Show-FullPage $step.Page $(if ($step.Item) { $step.Item.box }) $script:verify.Box })
@@ -260,6 +307,7 @@ function Show-Verify([string[]]$records) {
         $script:pageShown = $null; $script:pageBitmap = $null
         foreach ($record in $finished) { Submit-Answers $record }
     })
+    Initialize-VerifyCount
     Show-VerifyStep
     # Not a dialog, so the main window stays usable.
     $box.Show()
@@ -282,7 +330,10 @@ function Show-VerifyStep {
     $v.Reads.Visibility = if ($v.Reads.Text) { 'Visible' } else { 'Collapsed' }
     $v.Quick.Visibility = if ($spot) { 'Visible' } else { 'Collapsed' }
     $kind = if ($spot) { "$($script:kindNames[[string]$step.Item.kind])  -  " }
-    $v.Where.Text = "$kind$($v.At + 1) of $($v.Steps.Count)  -  $($step.View.name)"
+    # This page's place in its document, and how much of the page is still to do.
+    $onPage = [int]$v.PageOpen["$($step.Record)|$($page.page)"]
+    $v.Where.Text = "$($kind)Page $($page.page) of $(@($step.View.pages).Count), $onPage left on it  -  $($step.View.name)"
+    Show-VerifyCount
     $v.Where.ToolTip = [string]$page.source
     $v.Back.IsEnabled = $v.At -gt 0
     $v.Readings.Visibility = if ($spot) { 'Visible' } else { 'Collapsed' }
@@ -320,6 +371,66 @@ function Show-VerifyStep {
     $v.Empty = $false
     [void]$v.Answer.Focus()
     $v.Answer.SelectAll()
+}
+
+# Counted once when the window opens, then only the step just answered is counted again. Thousands of spots stay quick.
+function Initialize-VerifyCount {
+    $v = $script:verify
+    $v.State = New-Object string[] $v.Steps.Count
+    $v.Tally = @{ done = $v.SettledBefore; circle = $v.CircledBefore; open = 0 }
+    $v.PageOpen = @{}
+    $v.KeyOpen = 0
+    for ($i = 0; $i -lt $v.Steps.Count; $i++) { Update-VerifyCount $i }
+}
+
+function Update-VerifyCount([int]$at) {
+    $v = $script:verify
+    $step = $v.Steps[$at]
+    $now = Get-StepState $step $v.All
+    $was = $v.State[$at]
+    if ($now -eq $was) { return }
+    $key = "$($step.Record)|$($step.Page.page)"
+    $first = [int](Test-KeyStep $step)
+    if ($was) { $v.Tally[$was]--; if ($was -eq 'open') { $v.PageOpen[$key]--; $v.KeyOpen -= $first } }
+    if ($now) { $v.Tally[$now]++; if ($now -eq 'open') { $v.PageOpen[$key]++; $v.KeyOpen += $first } }
+    $v.State[$at] = $now
+}
+
+function Show-VerifyCount {
+    $v = $script:verify
+    $done = $v.Tally.done; $circled = $v.Tally.circle; $open = $v.Tally.open
+    $total = $done + $circled + $open
+    $v.Progress.Visibility = if ($total) { 'Visible' } else { 'Collapsed' }
+    $percent = if ($total) { [Math]::Floor(100 * ($done + $circled) / $total) } else { 0 }
+    $parts = @(('{0:n0} left of {1:n0}' -f $open, $total))
+    if ($v.KeyOpen) { $parts += '{0:n0} dates and numbers first' -f $v.KeyOpen }
+    $parts += '{0:n0} settled' -f $done
+    if ($circled) { $parts += '{0:n0} at Circle back' -f $circled }
+    $v.Count.Text = ($parts -join '   -   ') + "   ($percent%)"
+    $v.Done.Maximum = [Math]::Max(1, $total)
+    $v.Done.Value = $done + $circled
+    $v.CircleAll.IsEnabled = $open -gt 0
+}
+
+# Everything not answered yet goes to Circle back. Quick checks stay: nobody doubted those numbers.
+function Send-AllToCircle {
+    $v = $script:verify
+    $open = @($v.Steps | Where-Object { (Get-StepState $_ $v.All) -eq 'open' })
+    if (-not $open.Count) { return }
+    if (-not (Ask-Doc ('Send all {0:n0} unanswered spots and captions to Circle back? Their text stays marked unverified until it is settled.' -f $open.Count))) { return }
+    $changed = @{}
+    foreach ($step in $open) {
+        $answers = $v.All[$step.Record]
+        if ($step.What -eq 'caption') { $answers.captions[[string]$step.Page.page] = @{ how = 'circle back' } }
+        else {
+            $id = [string]$step.Item.id
+            $answers.flags[$id] = @{ how = 'circle back'; circle = $true }
+            $answers.skipped.Remove($id)
+        }
+        $changed[$step.Record] = $true
+    }
+    foreach ($record in $changed.Keys) { Write-Answers $record $v.All[$record] }
+    $v.Box.Close()
 }
 
 function Save-VerifyAnswer([string]$how) {
@@ -368,6 +479,7 @@ function Skip-Verify {
 }
 
 function Move-Verify {
+    Update-VerifyCount $script:verify.At
     if ($script:verify.At -ge $script:verify.Steps.Count - 1) { $script:verify.Box.Close(); return }
     $script:verify.At++
     Show-VerifyStep

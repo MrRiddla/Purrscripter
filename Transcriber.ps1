@@ -680,7 +680,7 @@ function Add-Video([string[]]$paths) {
                 $script:listToPick = $path
                 [void]$window.Dispatcher.BeginInvoke([Action]{ Start-ListRun $script:listToPick })
             } else {
-                $status.Text = "Skipped (no full video paths in this text file): $path"
+                $status.Text = "Skipped (no full file paths in this text file): $path"
             }
             continue
         }
@@ -776,30 +776,47 @@ function Show-About {
 }
 $about.Add_Click({ Show-About })
 
-# The same prompt the README gives for an assistant that can open your files.
-$script:listPrompt = @'
-Make a batch list file for a transcription app.
+# The same prompts the README gives: one for a new chat, one for a conversation already about the files.
+$script:listRules = @'
+The list must be:
+- A plain UTF-8 text file named video_list.txt on my Desktop. Not Word, PDF or Markdown.
+- One file per line, as the full path from the drive letter, with the extension.
+- Only these kinds: recordings (mp4, mov, mkv, avi, webm, m4a, mp3, wav and similar) and documents (pdf, jpg, jpeg, png, tif, tiff, bmp, webp).
+- No numbering, bullets, quotes, headings or commentary. A line starting with # is a comment.
+- Paths copied exactly. Never guess or invent one.
 
-Look in: [folder to search, including subfolders]
-I want: [which recordings, for example "everything from March" or "all the interviews"]
+The file should look like this:
 
-Rules for the file:
-- Plain UTF-8 text, saved as video_list.txt on my Desktop.
-- One file per line, as a full path starting with the drive letter.
-- Audio and video files only (mp4, mov, mkv, avi, webm, m4a, mp3, wav and similar).
-- Copy each path exactly from the folder listing. Never guess or invent a path.
-- No numbering, bullets, quotes or commentary. Lines starting with # are comments.
-- Do not move, rename, open or change any recording.
+# March files
+C:\Users\you\Videos\Interview part 1.mp4
+C:\Users\you\Documents\Signed lease.pdf
+C:\Users\you\Pictures\Receipt.jpg
 
-Before saving, show me the list and how many files it has. If you are unsure whether a file belongs, ask me.
+Do not move, rename or change any of the files. Before saving, show me the list and how many files it has. If you are unsure whether a file belongs, ask me. If you cannot save files, reply with the list in one code block and I will save it.
 '@
+$script:listPrompt = @'
+Make a list file for Purrscripter, an app that transcribes recordings and reads documents.
+
+Which files: look in [folder, including subfolders] for [what I want, for example "everything from March"].
+
+
+'@ + $script:listRules
+$script:listPromptTalked = @'
+Make a list file for Purrscripter, an app that transcribes recordings and reads documents.
+
+Which files: take the files we've discussed in this conversation and [what to do with them, for example "list all of them" or "list only the ones from March"].
+Use full paths that appear in this conversation or that you can confirm in a folder listing. If you know a file by name but not where it is, ask me.
+
+
+'@ + $script:listRules
 
 function Show-ListPrompt {
     $body = @'
 <StackPanel Margin="24,18,24,20">
-  <TextBlock TextWrapping="Wrap" Margin="0,0,0,12" Text="Copy this into an AI app that can see your files, and fill in the two brackets. Then drop video_list.txt on Purrscripter."/>
+  <TextBlock TextWrapping="Wrap" Margin="0,0,0,12" Text="Copy this to your AI assistant and fill in the brackets. Then drop video_list.txt on Purrscripter."/>
+  <CheckBox x:Name="Talked" Content="We have already been talking about the files" Margin="0,0,0,12"/>
   <Border Style="{StaticResource Card}" Padding="12,10">
-    <TextBox x:Name="Prompt" IsReadOnly="True" TextWrapping="Wrap" Background="Transparent" BorderThickness="0">
+    <TextBox x:Name="Prompt" MaxHeight="380" IsReadOnly="True" TextWrapping="Wrap" Background="Transparent" BorderThickness="0">
       <TextBox.Template>
         <ControlTemplate TargetType="TextBox"><ScrollViewer x:Name="PART_ContentHost"/></ControlTemplate>
       </TextBox.Template>
@@ -815,10 +832,16 @@ function Show-ListPrompt {
     $box.Icon = $script:icon
     $box.Add_SourceInitialized({ Set-TitleBar $this })
     if ($window.IsVisible) { $box.Owner = $window }
-    $box.FindName('Prompt').Text = $script:listPrompt
+    $script:promptText = $box.FindName('Prompt')
+    $script:promptText.Text = $script:listPrompt
+    $talked = $box.FindName('Talked')
+    $talked.Add_Click({
+        $script:promptText.Text = if ($this.IsChecked) { $script:listPromptTalked } else { $script:listPrompt }
+        $script:promptCopy.Content = 'Copy'
+    })
     $script:promptCopy = $box.FindName('Copy')
     $script:promptCopy.Add_Click({
-        try { [Windows.Clipboard]::SetText($script:listPrompt); $script:promptCopy.Content = 'Copied' }
+        try { [Windows.Clipboard]::SetText($script:promptText.Text); $script:promptCopy.Content = 'Copied' }
         catch { $script:promptCopy.Content = 'Try again' }      # another program is holding the clipboard
     })
     $box.FindName('Close').Add_Click({ $script:promptBox.Close() })
@@ -1069,7 +1092,7 @@ $jobSubtitles.Add_Click({ Switch-Action 'subtitles' })
 
 $runList.Add_Click({
     $picker = New-Object Microsoft.Win32.OpenFileDialog
-    $picker.Title = 'Pick a text file listing full video paths, one per line'
+    $picker.Title = 'Pick a text file listing full file paths, one per line'
     $picker.Filter = 'Text files (*.txt)|*.txt'
     $picker.InitialDirectory = $PSScriptRoot
     if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'video_list.txt')) { $picker.FileName = 'video_list.txt' }

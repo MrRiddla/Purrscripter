@@ -83,7 +83,7 @@ function Remove-Pick($pick) {
 function Start-ListRun([string]$file) {
     $script:status.Text = 'Reading the list...'
     $found = & (Get-Command python).Source (Join-Path $PSScriptRoot 'batch.py') --scan $file | ConvertFrom-Json
-    if (-not $found) { $script:status.Text = "No videos are listed in $file"; return }
+    if (-not $found) { $script:status.Text = "No files are listed in $file"; return }
 
     $script:pickList = $file
     $script:picks = @()
@@ -145,24 +145,35 @@ function Confirm-ListRun {
         'SKIPPED {0}  |  {1}' -f $_.Item.path, $why
     })
     $lines += @($removed | ForEach-Object { 'REMOVED {0}  |  taken off the list' -f $_.Item.path })
+    $documents = @($picks | Where-Object { $_.Check.IsChecked } | Where-Object { $docExtensions -contains [IO.Path]::GetExtension([string]$_.Item.path).ToLower() } | ForEach-Object { [string]$_.Item.path })
+    $lines += @($documents | ForEach-Object { 'DOCUMENT {0}  |  see Resume, Documents' -f $_ })
     Set-Content -LiteralPath $log -Value $lines -Encoding UTF8
+    # Documents keep their own history, so the list's job holds the recordings only.
+    $picks = @($picks | Where-Object { $docExtensions -notcontains [IO.Path]::GetExtension([string]$_.Item.path).ToLower() })
+    $removed = @($removed | Where-Object { $docExtensions -notcontains [IO.Path]::GetExtension([string]$_.Item.path).ToLower() })
 
     # The chosen files join the window's own list, with the window's current settings.
     $chosen = @($picks | Where-Object { $_.Check.IsChecked } | ForEach-Object { [string]$_.Item.path })
-    # The job keeps every file in the list, so the ones left out can be run later.
-    $entries = @($picks | ForEach-Object { New-JobEntry ([string]$_.Item.path) $(if ($_.Check.IsChecked) { 'not run' } else { 'skipped' }) })
-    $entries += @($removed | ForEach-Object { New-JobEntry ([string]$_.Item.path) 'removed' })
-    $job = New-Job ([IO.Path]::GetFileName($file)) $entries
-    # A file left out because it was already transcribed still has that transcript.
-    foreach ($pick in @($picks | Where-Object { -not $_.Check.IsChecked -and $_.Item.done })) {
-        $path = [string]$pick.Item.path
-        $stem = [IO.Path]::GetFileNameWithoutExtension($path)
-        $old = Join-Path (Split-Path -LiteralPath $path) "$($stem)_transcripts\transcripts\$stem.txt"
-        if (Test-Path -LiteralPath $old) { Set-JobFile $job $path 'done' $old '' }
+    if ($picks.Count -or $removed.Count) {
+        # The job keeps every file in the list, so the ones left out can be run later.
+        $entries = @($picks | ForEach-Object { New-JobEntry ([string]$_.Item.path) $(if ($_.Check.IsChecked) { 'not run' } else { 'skipped' }) })
+        $entries += @($removed | ForEach-Object { New-JobEntry ([string]$_.Item.path) 'removed' })
+        $job = New-Job ([IO.Path]::GetFileName($file)) $entries
+        # A file left out because it was already transcribed still has that transcript.
+        foreach ($pick in @($picks | Where-Object { -not $_.Check.IsChecked -and $_.Item.done })) {
+            $path = [string]$pick.Item.path
+            $stem = [IO.Path]::GetFileNameWithoutExtension($path)
+            $old = Join-Path (Split-Path -LiteralPath $path) "$($stem)_transcripts\transcripts\$stem.txt"
+            if (Test-Path -LiteralPath $old) { Set-JobFile $job $path 'done' $old '' }
+        }
+        $before = $script:rows.Count
+        Add-Video $chosen
+        for ($i = $before; $i -lt $script:rows.Count; $i++) { $script:rows[$i].ListLog = $log; $script:rows[$i].Job = $job }
     }
-    $before = $script:rows.Count
-    Add-Video $chosen
-    for ($i = $before; $i -lt $script:rows.Count; $i++) { $script:rows[$i].ListLog = $log; $script:rows[$i].Job = $job }
+    if ($documents.Count) {
+        $script:dropNumber++
+        Add-Video $documents
+    }
     if (-not $script:running) {
         $script:start.RaiseEvent((New-Object Windows.RoutedEventArgs([Windows.Controls.Primitives.ButtonBase]::ClickEvent)))
     }
